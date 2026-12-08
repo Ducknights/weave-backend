@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * 草稿审核通过后发布消息
- * 由 draft-service 在审核通过时发送，post-service 消费后创建已发布帖子
+ * 合并后为进程内调用参数（原 draft-service -> post-service 的 MQ 消息体）
  */
 @Data
 @Builder

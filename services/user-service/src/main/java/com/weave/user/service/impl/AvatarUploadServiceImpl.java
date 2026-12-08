@@ -2,23 +2,27 @@ package com.weave.user.service.impl;
 
 import com.weave.minio.util.MinioUtil;
 import com.weave.model.model.dto.UserBriefDto;
+import com.weave.model.model.dto.file.FilePresignItem;
+import com.weave.model.model.dto.file.FilePresignRequest;
+import com.weave.model.model.dto.file.UploadPurpose;
 import com.weave.user.config.AvatarUploadProperties;
 import com.weave.user.exception.BusinessException;
+import com.weave.user.feign.UploadFeignClient;
 import com.weave.user.model.dto.AvatarPresignDto;
 import com.weave.user.model.dto.UpdateUserInfoDto;
 import com.weave.user.model.eunms.UserApiStatus;
 import com.weave.user.model.vo.AvatarPresignVo;
 import com.weave.user.service.AvatarUploadService;
 import com.weave.user.service.UserInfoService;
+import feign.FeignException;
 import io.minio.StatObjectResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * 头像直传服务实现。
@@ -32,23 +36,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AvatarUploadServiceImpl implements AvatarUploadService {
 
-    private static final int DEFAULT_PRESIGN_EXPIRY_SECONDS = 300;
-
-    private static final int MAX_PRESIGN_EXPIRY_SECONDS = 7 * 24 * 60 * 60;
-
-    /**
-     * 允许的类型与对象 Key 扩展名映射
-     */
-    private static final Map<String, String> EXTENSIONS = Map.of(
-            "image/jpeg", "jpg",
-            "image/png", "png",
-            "image/webp", "webp",
-            "image/gif", "gif"
-    );
-
     private final MinioUtil minioUtil;
     private final UserInfoService userInfoService;
     private final AvatarUploadProperties properties;
+    private final UploadFeignClient uploadFeignClient;
 
     @Override
     public AvatarPresignVo presign(Long userId, AvatarPresignDto dto) {
@@ -64,22 +55,47 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
 
         String contentType = normalizeContentType(dto.getContentType());
         long size = dto.getSize() == null ? -1L : dto.getSize();
+        // 本地先校验一次：给出明确错误，也少一次无效的跨服务调用
         validateTypeAndSize(contentType, size);
 
-        String objectName = buildObjectName(userId, contentType);
-        int expiry = resolveExpirySeconds();
-        String uploadUrl = minioUtil.presignPut(objectName, contentType, expiry);
+        // 对象 Key 与预签名 URL 都由 upload-service 签发（头像 Key 规则只存在于那里）
+        List<FilePresignItem> items;
+        try {
+            items = uploadFeignClient.presign(new FilePresignRequest(
+                    userId, List.of(contentType), UploadPurpose.AVATAR));
+        } catch (FeignException e) {
+            throw translate(e);
+        }
+        if (items == null || items.size() != 1) {
+            log.error("upload-service 返回头像签名数量异常: {}", items == null ? "null" : items.size());
+            throw new BusinessException(UserApiStatus.AVATAR_UPLOAD_UNAVAILABLE);
+        }
+        FilePresignItem item = items.get(0);
 
         log.info("生成头像直传 URL: userId={}, objectName={}, contentType={}, size={}",
-                userId, objectName, contentType, size);
+                userId, item.objectName(), contentType, size);
 
         return AvatarPresignVo.builder()
-                .objectName(objectName)
-                .uploadUrl(uploadUrl)
+                .objectName(item.objectName())
+                .uploadUrl(item.uploadUrl())
                 .method("PUT")
-                .headers(Map.of("Content-Type", contentType))
-                .expiresIn(expiry)
+                .headers(item.headers())
+                .expiresIn(item.expiresIn())
                 .build();
+    }
+
+    /**
+     * 把 upload-service 的 HTTP 错误翻译成用户侧错误码
+     */
+    private BusinessException translate(FeignException e) {
+        return switch (e.status()) {
+            case 400 -> new BusinessException(UserApiStatus.AVATAR_FORMAT_ERROR);
+            case 401 -> new BusinessException(UserApiStatus.UNAUTHORIZED);
+            case 403 -> new BusinessException(UserApiStatus.NOT_OWNER);
+            case 429 -> new BusinessException(UserApiStatus.FILE_UPLOAD_FAILED);
+            case 503 -> new BusinessException(UserApiStatus.AVATAR_UPLOAD_DISABLED);
+            default -> new BusinessException(UserApiStatus.AVATAR_UPLOAD_UNAVAILABLE);
+        };
     }
 
     @Override
@@ -135,19 +151,6 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
         }
     }
 
-    /**
-     * 生成对象 Key：{prefix}{userId}/{uuid}.{ext}
-     */
-    private String buildObjectName(Long userId, String contentType) {
-        String extension = EXTENSIONS.get(contentType);
-        if (extension == null) {
-            throw new BusinessException(UserApiStatus.AVATAR_FORMAT_ERROR);
-        }
-        return prefix() + userId + "/"
-                + UUID.randomUUID().toString().replace("-", "")
-                + "." + extension;
-    }
-
     private boolean isOwnedBy(String objectName, Long userId) {
         return objectName.startsWith(prefix() + userId + "/");
     }
@@ -167,17 +170,6 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
         String normalized = contentType.trim().toLowerCase(Locale.ROOT);
         int semicolon = normalized.indexOf(';');
         return semicolon >= 0 ? normalized.substring(0, semicolon).trim() : normalized;
-    }
-
-    private int resolveExpirySeconds() {
-        if (properties.getPresignExpiry() == null) {
-            return DEFAULT_PRESIGN_EXPIRY_SECONDS;
-        }
-        long seconds = properties.getPresignExpiry().toSeconds();
-        if (seconds < 1) {
-            return DEFAULT_PRESIGN_EXPIRY_SECONDS;
-        }
-        return (int) Math.min(seconds, MAX_PRESIGN_EXPIRY_SECONDS);
     }
 
     /**

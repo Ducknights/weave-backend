@@ -80,36 +80,6 @@ public class MQUtil {
     }
 
     /**
-     * 发送草稿审核通过发布消息（draft-service -> post-service）
-     */
-    public void sendDraftPublish(Object message) {
-        try {
-            rabbitTemplate.convertAndSend(
-                    MQueue.TOPIC_EXCHANGE,
-                    MQueue.DRAFT_PUBLISH_ROUTING_KEY,
-                    message
-            );
-        } catch (Exception e) {
-            log.error("发送草稿发布消息失败", e);
-        }
-    }
-
-    /**
-     * 发送草稿发布结果回执消息（post-service -> draft-service）
-     */
-    public void sendDraftPublishResult(Object message) {
-        try {
-            rabbitTemplate.convertAndSend(
-                    MQueue.TOPIC_EXCHANGE,
-                    MQueue.DRAFT_PUBLISH_RESULT_ROUTING_KEY,
-                    message
-            );
-        } catch (Exception e) {
-            log.error("发送草稿发布结果回执消息失败", e);
-        }
-    }
-
-    /**
      * 推送聊天消息
      */
     public void pushChatMessage(Object message) {

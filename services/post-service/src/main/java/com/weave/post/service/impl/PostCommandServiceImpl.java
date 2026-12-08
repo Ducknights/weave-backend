@@ -18,7 +18,6 @@ import com.weave.model.model.dto.SearchDocumentDto;
 import com.weave.model.model.dto.PostActionMessageDto;
 import com.weave.model.model.dto.PostSyncMessageDto;
 import com.weave.model.model.dto.DraftPublishMessageDto;
-import com.weave.model.model.dto.DraftPublishResultDto;
 import com.weave.post.model.dto.PostDto;
 import com.weave.post.model.entity.Post;
 import com.weave.post.model.entity.PostResource;
@@ -44,11 +43,13 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     private final PostStateMachineService stateMachineService;
 
     /**
-     * 消费草稿审核通过消息，创建已发布帖子（初始状态: PUBLIC）
-     * 草稿与审核流程由 draft-service 负责，此处仅负责发布落库与同步。
+     * 由草稿审核通过直接创建已发布帖子（初始状态: PUBLIC）
+     * <p>
+     * 合并前这里是 MQ 消费者：发布成功后再发一条回执给 draft-service。
+     * 现在草稿与帖子同库同事务，直接返回 postId 由调用方回写归档，回执链路已删除。
      */
     @Override
-    public void publishFromDraft(DraftPublishMessageDto message) {
+    public Long publishFromDraft(DraftPublishMessageDto message) {
         Post post = Post.builder()
                 .userId(message.getUserId())
                 .clubId(message.getClubId())
@@ -72,15 +73,10 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
                 postResourceMapper.insert(postResource);
             }
         }
-        // 发布后同步到搜索引擎
+        // 发布后同步到搜索引擎（跨服务，仍然走 MQ）
         sendPostSyncMessage(PostOperation.PUBLISH, post);
-        // 回执给 draft-service，确认发布成功并回写 publishedPostId
-        DraftPublishResultDto result = DraftPublishResultDto.builder()
-                .draftId(message.getDraftId())
-                .postId(postId)
-                .success(true)
-                .build();
-        mqUtil.sendDraftPublishResult(result);
+        log.info("草稿发布完成: draftId={}, postId={}", message.getDraftId(), postId);
+        return postId;
     }
 
     /**

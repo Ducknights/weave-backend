@@ -8,7 +8,7 @@ import java.util.Map;
  * 文件业务门面：通用上传、下载、删除、预签名 URL。
  * <p>
  * 不包含任何图片压缩、头像尺寸、允许类型等业务策略；
- * 具体策略由使用方（如 user-service 头像、draft-service 旧 multipart 接口）决定。
+ * 具体策略由使用方（如 user-service 头像、内容服务的草稿资源校验）或 upload-service 决定。
  */
 public interface FileService {
 

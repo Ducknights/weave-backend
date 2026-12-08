@@ -7,8 +7,12 @@ import com.weave.post.model.entity.Post;
 
 public interface PostCommandService extends IService<Post> {
 
-    /** 消费草稿审核通过消息，创建已发布帖子 */
-    void publishFromDraft(DraftPublishMessageDto message);
+    /**
+     * 由草稿审核通过直接创建已发布帖子（进程内调用，与草稿状态变更同一事务）
+     *
+     * @return 新帖子 ID
+     */
+    Long publishFromDraft(DraftPublishMessageDto message);
 
     void updatePost(Long id, Long userId, PostDto postDto);
 

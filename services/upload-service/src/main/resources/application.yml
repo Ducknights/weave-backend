@@ -1,0 +1,72 @@
+server:
+  port: 4702
+
+spring:
+  profiles:
+    active: dev
+  application:
+    name: upload-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR}
+  zipkin:
+    base-url: http://localhost:9411
+    sender:
+      type: web
+  tracing:
+    sampling:
+      probability: 1.0
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+
+# 只用于签名：签名是本地计算，不需要存储服务可达；
+# 浏览器可达地址由 minio.public-endpoint 决定（MinioUtil 内部处理）
+minio:
+  endpoint: ${MINIO_ENDPOINT}
+  public-endpoint: "${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}"
+  region: ${MINIO_REGION:us-east-1}
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
+  bucket: ${MINIO_BUCKET}
+
+weave:
+  internal:
+    secret: ${INTERNAL_SECRET}
+  file:
+    # 签发侧配置，是「允许上传什么」的唯一真相。
+    # 内容服务/用户服务保存或确认时还有一份验收配置，改动这里时要同步那边。
+    direct-upload:
+      enabled: true
+      # 预签名上传 URL 有效期
+      presign-expiry: 10m
+      # 单张图片 / 单个视频大小上限
+      max-image-size: 10MB
+      max-video-size: 200MB
+      # 单次申请单文件 URL 的批大小
+      max-files-per-batch: 9
+      # 超过该大小走分片直传
+      multipart-threshold: 16MB
+      # 分片大小；小于 5MB 会被抬到 5MB（S3/MinIO 硬约束）
+      part-size: 5MB
+      # 单次签发分片 URL 的数量上限（前端按批申请）
+      max-parts-per-batch: 9
+      # 单文件最大分片数；超过时自动增大分片
+      max-parts: 1000
+      # 直传对象 Key 前缀：res/{userId}/{yyyyMM}/{uuid}.{ext}
+      key-prefix: res/
+      allowed-image-types: image/jpeg,image/png
+      allowed-video-types: video/mp4
+    avatar-upload:
+      enabled: true
+      presign-expiry: 5m
+      max-size: 2MB
+      # 头像对象 Key：avatar/{userId}/{uuid}.{ext}
+      key-prefix: avatar/
+      allowed-types: image/jpeg,image/png,image/webp,image/gif
+    upload-quota:
+      enabled: true
+      # 单用户每小时可申请的预签名文件数上限
+      max-presign-per-hour: 300

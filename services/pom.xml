@@ -19,9 +19,9 @@
         <module>chat-service</module>
         <module>search-service</module>
         <module>post-service</module>
+        <module>upload-service</module>
         <module>comment-service</module>
         <module>recommend-service</module>
-        <module>draft-service</module>
         <module>rag-service</module>
     </modules>
 

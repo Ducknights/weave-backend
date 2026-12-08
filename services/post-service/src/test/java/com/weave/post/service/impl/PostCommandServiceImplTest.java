@@ -2,7 +2,6 @@ package com.weave.post.service.impl;
 
 import com.weave.model.constant.PostOperation;
 import com.weave.model.model.dto.DraftPublishMessageDto;
-import com.weave.model.model.dto.DraftPublishResultDto;
 import com.weave.model.model.dto.PostSyncMessageDto;
 import com.weave.model.util.CacheKeyUtil;
 import com.weave.post.exception.BusinessException;
@@ -115,12 +114,8 @@ class PostCommandServiceImplTest {
             assertEquals(0, saved.getLikeCount());
             // 不插入资源
             verifyNoInteractions(postResourceMapper);
-            // 发送同步 + 回执
+            // 只发 ES 同步消息；发布回执链路已随合并删除
             verify(mqUtil).sendToES(any(PostSyncMessageDto.class));
-            ArgumentCaptor<DraftPublishResultDto> resultCaptor = ArgumentCaptor.forClass(DraftPublishResultDto.class);
-            verify(mqUtil).sendDraftPublishResult(resultCaptor.capture());
-            assertTrue(resultCaptor.getValue().isSuccess());
-            assertEquals(9999L, resultCaptor.getValue().getPostId());
         }
 
         @Test
@@ -171,7 +166,7 @@ class PostCommandServiceImplTest {
             assertEquals("新内容", existing.getContent());
             // 验证
             verify(postMapper).updateById(existing);
-            verify(mqUtil).sendToES(argThat(PostOperation.UPDATE::equals));
+            verify(mqUtil).sendToES(argThat(msg -> msg instanceof PostSyncMessageDto sync && PostOperation.UPDATE.equals(sync.getOperation())));
         }
 
         @Test
@@ -214,7 +209,7 @@ class PostCommandServiceImplTest {
             verify(stateMachineService).sendEvent(eq(existing), eq(PostStateEvent.DELETE));
             assertEquals(PostStatus.DELETED, existing.getStatus());
             verify(postMapper).updateById(existing);
-            verify(mqUtil).sendToES(argThat(PostOperation.DELETE::equals));
+            verify(mqUtil).sendToES(argThat(msg -> msg instanceof PostSyncMessageDto sync && PostOperation.DELETE.equals(sync.getOperation())));
         }
 
         @Test
@@ -238,7 +233,7 @@ class PostCommandServiceImplTest {
 
             verify(stateMachineService).sendEvent(eq(existing), eq(PostStateEvent.HIDE));
             assertEquals(PostStatus.HIDDEN, existing.getStatus());
-            verify(mqUtil).sendToES(argThat(PostOperation.HIDE::equals));
+            verify(mqUtil).sendToES(argThat(msg -> msg instanceof PostSyncMessageDto sync && PostOperation.HIDE.equals(sync.getOperation())));
         }
 
         @Test
@@ -252,7 +247,7 @@ class PostCommandServiceImplTest {
 
             verify(stateMachineService).sendEvent(eq(existing), eq(PostStateEvent.RESTORE));
             assertEquals(PostStatus.PUBLIC, existing.getStatus());
-            verify(mqUtil).sendToES(argThat(PostOperation.RESTORE::equals));
+            verify(mqUtil).sendToES(argThat(msg -> msg instanceof PostSyncMessageDto sync && PostOperation.RESTORE.equals(sync.getOperation())));
         }
     }
 

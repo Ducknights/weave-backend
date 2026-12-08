@@ -47,18 +47,6 @@ public class MQueue {
     public static final String POST_SYNC_DLQ = "post_sync_queue_dlq";
     public static final String POST_SYNC_DLQ_ROUTING_KEY = "post.sync.dlq";
 
-    // 草稿审核通过发布相关队列
-    public static final String DRAFT_PUBLISH_ROUTING_KEY = "draft.publish";
-    public static final String DRAFT_PUBLISH_QUEUE = "draft_publish_queue";
-    public static final String DRAFT_PUBLISH_DLQ = "draft_publish_queue_dlq";
-    public static final String DRAFT_PUBLISH_DLQ_ROUTING_KEY = "draft.publish.dlq";
-
-    // 草稿发布结果回执相关队列
-    public static final String DRAFT_PUBLISH_RESULT_ROUTING_KEY = "draft.publish.result";
-    public static final String DRAFT_PUBLISH_RESULT_QUEUE = "draft_publish_result_queue";
-    public static final String DRAFT_PUBLISH_RESULT_DLQ = "draft_publish_result_queue_dlq";
-    public static final String DRAFT_PUBLISH_RESULT_DLQ_ROUTING_KEY = "draft.publish.result.dlq";
-
     // 帖子缓存相关队列
     public static final String POST_CACHE_ROUTING_KEY = "post.cache";
     public static final String POST_CACHE_QUEUE = "post_cache_queue";

@@ -12,15 +12,12 @@ spring:
           predicates:
             - Path=/api/chat/**
 
+        # 内容服务：原 post-service + draft-service 合并（投稿/审核/已发布内容同库同进程）
+        # 前端契约不变：/api/post/**、/api/posts/**、/api/draft/** 都指向同一个实例
         - id: post-service
           uri: lb://post-service
           predicates:
-            - Path=/api/post/**,/api/posts/**
-
-        - id: draft-service
-          uri: lb://draft-service
-          predicates:
-            - Path=/api/draft/**
+            - Path=/api/post/**,/api/posts/**,/api/draft/**
 
         - id: club-service
           uri: lb://club-service
