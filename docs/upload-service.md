@@ -85,6 +85,10 @@ DTO 放在 `common-spring-boot-starter` 的 `com.weave.model.model.dto.file`（r
 
 熔断兜底一律抛 503，**不做"降级为放行"**——签发不了 URL 时返回空结果只会让前端拿到空 URL 更难排查。
 
+> `fallbackFactory` 只有在调用方开启 `spring.cloud.openfeign.circuitbreaker.enabled=true` 时才生效；
+> 内容服务原本就开着，用户服务本次一并打开（否则熔断打开时抛的是 `FeignException`，
+> 虽然也会被 `catch` 映射成同一个 503，但会少一层熔断保护）。
+
 ---
 
 ## 4. 与合并配套的改动

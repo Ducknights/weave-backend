@@ -7,6 +7,10 @@ spring:
     nacos:
       discovery:
         server-addr: ${NACOS_SERVER_ADDR}
+    # Feign 熔断降级：upload-service 的 fallbackFactory 依赖该开关才会生效
+    openfeign:
+      circuitbreaker:
+        enabled: true
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     driver-class-name: com.mysql.cj.jdbc.Driver
