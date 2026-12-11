@@ -22,14 +22,24 @@ public enum DraftApiStatus implements ApiStatus {
     // 参数错误
     INVALID_PARAM(400, "参数无效"),
     EMPTY_TITLE(400, "草稿标题不能为空"),
+    FILE_EMPTY(400, "文件为空"),
+    INVALID_FILE_TYPE(400, "不支持的文件类型"),
+    FILE_TOO_LARGE(400, "文件大小超出限制"),
+    TOO_MANY_FILES(400, "单次上传文件数量超出限制"),
+    FILE_PATH_INVALID(400, "文件路径无效"),
+    MULTIPART_NOT_REQUIRED(400, "文件未达到分片阈值，请使用单次直传"),
+    TOO_MANY_PARTS(400, "分片数量超出限制"),
+    MULTIPART_SESSION_INVALID(400, "分片上传会话无效"),
 
     // 权限错误
     UNAUTHORIZED(401, "未授权"),
     PERMISSION_DENIED(403, "无权操作"),
+    FILE_ACCESS_DENIED(403, "无权引用该文件"),
 
     // 资源不存在
     DRAFT_NOT_FOUND(404, "草稿不存在"),
     NO_PENDING_DRAFT(404, "当前没有可拉取的待审核帖子"),
+    FILE_NOT_FOUND(404, "文件不存在或尚未上传完成"),
 
     // 业务逻辑错误
     DRAFT_ALREADY_EXISTS(409, "每个用户只能拥有一条草稿"),
