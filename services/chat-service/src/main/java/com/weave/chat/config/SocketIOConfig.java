@@ -9,8 +9,9 @@ import com.corundumstudio.socketio.protocol.JsonSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.redis.util.RedisUtil;
-import com.weave.util.JwtUtil;
+import com.weave.model.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import com.weave.redis.constant.CacheKey;
@@ -33,6 +34,7 @@ public class SocketIOConfig {
     private int port;
 
     private final RedisUtil redisUtil;
+    private final JwtUtil jwtUtil;
 
     @Bean
     public SocketIOServer socketIOServer() {
@@ -54,10 +56,8 @@ public class SocketIOConfig {
                 return AuthorizationResult.FAILED_AUTHORIZATION;
             }
             try {
-                String subject = JwtUtil.getJwtSubject(token);
-                String userIdStr = subject.substring(subject.lastIndexOf(":") + 1);
-                Long userId = Long.valueOf(userIdStr);
-                String key = CacheKey.buildCacheKey(CacheKey.USER_AUTHORITY, userId);
+                Long userId = jwtUtil.getUserIdFromJWT(token);
+                String key = CacheKeyUtil.buildCacheKey(CacheKey.USER_AUTHORITY, userId);
                 if (Boolean.FALSE.equals(redisUtil.hasKey(key))) {
                     return AuthorizationResult.FAILED_AUTHORIZATION;
                 }

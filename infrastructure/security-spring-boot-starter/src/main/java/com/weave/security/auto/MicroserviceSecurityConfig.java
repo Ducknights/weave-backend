@@ -2,7 +2,6 @@ package com.weave.security.auto;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weave.model.util.SignatureUtil;
-import com.weave.redis.util.RedisUtil;
 import com.weave.security.filter.HeaderFilter;
 import com.weave.security.provider.HeaderAuthenticationProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

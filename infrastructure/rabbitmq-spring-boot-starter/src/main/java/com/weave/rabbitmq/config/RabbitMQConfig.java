@@ -299,4 +299,14 @@ public class RabbitMQConfig {
     public Binding messagePushBinding(Queue messagePushQueue, TopicExchange topicExchange) {
         return BindingBuilder.bind(messagePushQueue).to(topicExchange).with(MQueue.CHAT_PUSH_ROUTING_KEY);
     }
+
+    // 异步缓存队列
+    @Bean
+    public Queue asyncCacheQueue() {
+        return durableQueue(MQueue.ASYNC_CACHE_QUEUE);
+    }
+    @Bean
+    public Binding asyncCacheBinding(Queue asyncCacheQueue, TopicExchange topicExchange) {
+        return BindingBuilder.bind(asyncCacheQueue).to(topicExchange).with(MQueue.ASYNC_CACHE_ROUTING_KEY);
+    }
 }

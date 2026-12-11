@@ -1,5 +1,6 @@
 package com.weave.chat.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.weave.chat.feign.UserInfoFeign;
 import com.weave.chat.mapper.ConversationMapper;
 import com.weave.chat.mapper.ConversationMemberMapper;
@@ -9,10 +10,11 @@ import com.weave.chat.model.entity.Conversation;
 import com.weave.chat.model.entity.ConversationMember;
 import com.weave.chat.model.vo.ConversationVo;
 import com.weave.chat.service.ConversationService;
-import com.weave.redis.annotation.RedisCacheEvent;
+import com.weave.redis.annotation.RedisCacheEvict;
 import com.weave.redis.annotation.RedisCacheable;
 import lombok.RequiredArgsConstructor;
 import com.weave.redis.constant.CacheKey;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.model.model.dto.UserBriefDto;
 import com.weave.redis.util.RedisUtil;
 import org.springframework.stereotype.Service;
@@ -46,8 +48,11 @@ public class ConversationServiceImpl implements ConversationService {
         Long smallId = Math.min(userId1, userId2);
         Long bigId = Math.max(userId1, userId2);
 
-        // 尝试获取会话ID
-        Long conversationId = conversationMapper.getConversationIdByUsers(smallId, bigId);
+        // 尝试获取会话ID（查询条件在 Service 层构建）
+        Conversation conversation = conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getUserSmallId, smallId)
+                .eq(Conversation::getUserBigId, bigId));
+        Long conversationId = conversation != null ? conversation.getId() : null;
         // 如果会话不存在则创建
         if (conversationId == null){
             conversationId = conversationMapper.createConversation(smallId, bigId);
@@ -66,7 +71,7 @@ public class ConversationServiceImpl implements ConversationService {
      * @param content 内容
      */
     @Override
-    @RedisCacheEvent(value = CacheKey.CONVERSATION, key = "#userId")
+    @RedisCacheEvict(value = CacheKey.CONVERSATION, key = "#userId")
     public void updateConversation(Long userId, Long conversationId, String content) {
         conversationMapper.updateConversation(conversationId, content);
     }
@@ -89,7 +94,11 @@ public class ConversationServiceImpl implements ConversationService {
      */
     @RedisCacheable(value = CacheKey.CONVERSATION, key = "#userId", expire = CacheTTL.CONVERSATION_TTL)
     private List<Conversation> findConversationsByUserId(Long userId) {
-        return conversationMapper.findByUserId(userId);
+        // 查找某个用户ID的全部会话（查询条件在 Service 层构建）
+        return conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getUserSmallId, userId)
+                .or()
+                .eq(Conversation::getUserBigId, userId));
     }
 
     /**
@@ -99,9 +108,11 @@ public class ConversationServiceImpl implements ConversationService {
         // 获取会话ID列表
         List<Long> conversationIds = conversations.stream().map(Conversation::getId).toList();
 
-        // 查询会话用户信息
+        // 查询会话用户信息（查询条件在 Service 层构建）
         Map<Long, ConversationMember> cuMap = conversationMemberMapper
-                .selectByConversationIdsAndUserId(conversationIds, userId)
+                .selectList(new LambdaQueryWrapper<ConversationMember>()
+                        .eq(ConversationMember::getUserId, userId)
+                        .in(ConversationMember::getConversationId, conversationIds))
                 .stream()
                 .collect(Collectors.toMap(ConversationMember::getConversationId, cu -> cu));
 
@@ -136,7 +147,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .unreadMessageCount(cu.getUnreadCount())
                 .otherUserNickname(userDto.getName())
                 .otherUserAvatar(userDto.getAvatar())
-                .online(redisUtil.hasKey(CacheKey.buildCacheKey(CacheKey.USER_ONLINE, otherUserId)))
+                .online(redisUtil.hasKey(CacheKeyUtil.buildCacheKey(CacheKey.USER_ONLINE, otherUserId)))
                 .build();
     }
 }

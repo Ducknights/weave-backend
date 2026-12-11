@@ -10,7 +10,7 @@
     </parent>
 
     <artifactId>minio-spring-boot-starter</artifactId>
-    <description>MinIO 文件存储 Spring Boot Starter</description>
+    <description>MinIO 客户端自动配置（只做对象存储原子操作）</description>
 
     <dependencies>
         <!-- Spring Boot -->
@@ -30,45 +30,6 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
-        </dependency>
-
-        <!-- Spring Web (for MultipartFile) -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <!-- Redis -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-redis</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <!-- MyBatis Plus -->
-        <dependency>
-            <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <!-- Common Model -->
-        <dependency>
-            <groupId>org.example</groupId>
-            <artifactId>common-spring-boot-starter</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <!-- Thumbnailator 图片压缩 -->
-        <dependency>
-            <groupId>net.coobird</groupId>
-            <artifactId>thumbnailator</artifactId>
-            <version>0.4.20</version>
-        </dependency>
-        <dependency>
-            <groupId>org.example</groupId>
-            <artifactId>redis-spring-boot-starter</artifactId>
         </dependency>
     </dependencies>
 

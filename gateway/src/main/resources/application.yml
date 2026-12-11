@@ -1,7 +1,7 @@
 spring:
   web:
     resources:
-      static-locations: ${STATIC_LOCATIONS}
+      static-locations: ${STATIC_LOCATIONS:/static}
   profiles:
     active: dev
     include:
@@ -11,17 +11,17 @@ spring:
     name: gateway
   cloud:
     nacos:
-      server-addr: ${NACOS_SERVER_ADDR}
+      server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
 
     sentinel:
       transport:
         port: 8719
-        dashboard: ${SENTINEL_DASHBOARD}
+        dashboard: ${SENTINEL_DASHBOARD:localhost:4100}
   data:
     redis:
       timeout: 2000ms
-      host: ${REDIS_HOST}
-      port: ${REDIS_PORT}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
 management:
   endpoints:
@@ -34,7 +34,7 @@ management:
       probability: 1.0
     baggage:
       remote-fields:
-        - X-User-Id
+        - X_USER_DETAIL
   zipkin:
     tracing:
       endpoint: http://localhost:9411/api/v2/spans
@@ -46,3 +46,9 @@ logging:
     org.springframework.boot.actuate.autoconfigure.tracing: DEBUG
     brave: DEBUG
     zipkin2: DEBUG
+
+weave:
+  internal:
+    secret: ${INTERNAL_SECRET} #设置一个密钥用于内部通信认证，防止中间人仿造请求头
+  jwt:
+    secret: ${JWT_SECRET} #签发与校验访问令牌的密钥

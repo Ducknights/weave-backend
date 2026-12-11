@@ -39,7 +39,7 @@ public class ConversionServiceImpl implements ConversionService {
 
         //构造map
         Map<Long, PostDetailVo> postMap = postList.stream()
-                .collect(Collectors.toMap(PostDetailVo::getId, post -> post));
+                .collect(Collectors.toMap(PostDetailVo::getPostId, post -> post));
 
         // 3. 按照搜索结果顺序组装，并设置搜索分数
         List<PostDetailVo> postVoList = new ArrayList<>();

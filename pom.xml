@@ -182,6 +182,16 @@
             </dependency>
             <dependency>
                 <groupId>org.example</groupId>
+                <artifactId>file-spring-boot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.coobird</groupId>
+                <artifactId>thumbnailator</artifactId>
+                <version>0.4.20</version>
+            </dependency>
+            <dependency>
+                <groupId>org.example</groupId>
                 <artifactId>permission-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>

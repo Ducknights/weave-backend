@@ -1,10 +1,14 @@
 package com.weave.rabbitmq.util;
 
 import com.weave.rabbitmq.constant.MQueue;
+import com.weave.rabbitmq.message.CacheMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import com.weave.model.model.dto.PostActionMessageDto;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+
+import java.time.Duration;
+import java.util.Map;
 
 @Log4j2
 @RequiredArgsConstructor
@@ -117,6 +121,54 @@ public class MQUtil {
             );
         }catch (Exception e){
             log.error("推送聊天消息失败");
+        }
+    }
+
+    /**
+     * 异步缓存
+     */
+    public <T> void asyncCache(Map<String, T> cacheMap, Duration duration) {
+        var cacheBatch = CacheMessage.CacheBatch.<T>builder()
+                .cacheMap(cacheMap)
+                .duration(duration)
+                .build();
+        try{
+            rabbitTemplate.convertAndSend(
+                    MQueue.TOPIC_EXCHANGE,
+                    MQueue.ASYNC_CACHE_ROUTING_KEY,
+                    cacheBatch
+            );
+        }catch (Exception e){
+            log.error("异步缓存失败");
+        }
+    }
+
+    public void asyncCache(String key, Object value, Duration duration) {
+        CacheMessage.CacheOne cacheOne = CacheMessage.CacheOne.builder()
+                .key(key)
+                .value(value)
+                .duration(duration)
+                .build();
+        try {
+            rabbitTemplate.convertAndSend(
+                    MQueue.TOPIC_EXCHANGE,
+                    MQueue.ASYNC_CACHE_ROUTING_KEY,
+                    cacheOne
+            );
+        } catch (Exception e) {
+            log.error("异步缓存失败");
+        }
+    }
+
+    public void sendResetPasswordEmail(Object obj) {
+        try {
+            rabbitTemplate.convertAndSend(
+                    MQueue.TOPIC_EXCHANGE,
+                    MQueue.RESET_PASSWORD_ROUTING_KEY,
+                    obj
+            );
+        } catch (Exception e) {
+            log.error("发送重置密码邮件失败");
         }
     }
 }

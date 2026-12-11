@@ -3,6 +3,7 @@ package com.weave.redis.util;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JavaType;
 import com.weave.redis.util.handler.JsonRedisHandler;
+import com.weave.redis.util.handler.ListRedisHandler;
 import com.weave.redis.util.handler.SetRedisHandler;
 import com.weave.redis.util.handler.StringRedisHandler;
 import com.weave.redis.util.handler.ZSetRedisHandler;
@@ -17,6 +18,7 @@ import java.util.Set;
 public class RedisUtil {
 
     private final StringRedisHandler stringRedisHandler;
+    private final ListRedisHandler listRedisHandler;
     private final SetRedisHandler setRedisHandler;
     private final ZSetRedisHandler zSetRedisHandler;
     private final JsonRedisHandler jsonRedisHandler;
@@ -71,6 +73,35 @@ public class RedisUtil {
      */
     public void delete(String key) {
         stringRedisHandler.delete(key);
+    }
+
+    /**
+     * 添加到列表，value 为集合时按顺序追加多个元素
+     */
+    public <T> void addToList(String key, T value, Duration duration, boolean isRandom) {
+        listRedisHandler.add(key, value, duration, isRandom);
+    }
+
+    /**
+     * 批量 向多个列表各追加一个元素
+     */
+    public <T> void addToList(Map<String, T> map, Duration duration, boolean isRandom) {
+        listRedisHandler.add(map, duration, isRandom);
+    }
+
+    /**
+     * 获取列表中的全部元素
+     */
+    public <T> List<T> getFromList(String key, TypeReference<T> typeReference) {
+        return listRedisHandler.get(key, typeReference);
+    }
+
+    /**
+     * 批量获取多个列表
+     *<p><b style="color: #d9534f;">注意：</b>调用方务必使用 <code>map.containsKey(key)</code> 判断是否命中。
+     */
+    public <T> Map<String, List<T>> getFromList(List<String> keys, TypeReference<T> typeReference) {
+        return listRedisHandler.get(keys, typeReference);
     }
 
     /**
@@ -136,8 +167,15 @@ public class RedisUtil {
     /**
      * 获取ZSET的成员
      */
-    public <T> List<String> getMembersFromZSetWithCursor(String key, T cursor, long limit, boolean isDesc) {
-        return zSetRedisHandler.getMembersFromZSetWithCursor(key, cursor, limit, isDesc);
+    public <T> List<String> getMembersFromZSetByCursor(String key, T cursor, long limit, boolean isDesc) {
+        return zSetRedisHandler.getMembersFromZSetByCursor(key, cursor, limit, isDesc);
+    }
+
+    /**
+     * 获取ZSET的成员及其分数（分数即游标）
+     */
+    public <T> Map<String, Double> getMembersWithScoresFromZSetByCursor(String key, T cursor, long limit, boolean isDesc) {
+        return zSetRedisHandler.getMembersWithScoresFromZSetByCursor(key, cursor, limit, isDesc);
     }
 
     /**
@@ -181,6 +219,4 @@ public class RedisUtil {
     public void incrementHash(String key, String field, long delta) {
         jsonRedisHandler.incrementHash(key, field, delta);
     }
-
-    // TODO: Hash
 }

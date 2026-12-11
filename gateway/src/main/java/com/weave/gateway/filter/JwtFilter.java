@@ -1,9 +1,13 @@
 package com.weave.gateway.filter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weave.gateway.config.GatewayWhitelistProperties;
 import com.weave.gateway.model.GatewayStatus;
+import com.weave.model.model.dto.UserDetailDto;
+import com.weave.model.util.SignatureUtil;
 import lombok.extern.slf4j.Slf4j;
-import com.weave.util.JwtUtil;
+import com.weave.model.util.JwtUtil;
 import com.weave.model.constant.Header;
 import com.weave.gateway.exception.BusinessException;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -22,11 +26,16 @@ import java.util.List;
 public class JwtFilter implements GlobalFilter {
 
     private final GatewayWhitelistProperties whitelistProperties;
+    private final JwtUtil jwtUtil;
+    private final SignatureUtil signatureUtil;
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
     private List<GatewayWhitelistProperties.WhitelistEntry> whitelistEntries;
 
-    public JwtFilter(GatewayWhitelistProperties whitelistProperties) {
+    public JwtFilter(GatewayWhitelistProperties whitelistProperties, JwtUtil jwtUtil, SignatureUtil signatureUtil) {
         this.whitelistProperties = whitelistProperties;
+        this.jwtUtil = jwtUtil;
+        this.signatureUtil = signatureUtil;
     }
 
     @Override
@@ -37,19 +46,31 @@ public class JwtFilter implements GlobalFilter {
         HttpMethod httpMethod = request.getMethod();
         String jwt = request.getHeaders().getFirst(Header.AUTHORIZATION);
 
-        // 1：尝试从请求头中提取并解析Token，获取UserID
+        // 1：尝试从请求头中提取并解析Token
         if (jwt != null && jwt.startsWith(Header.BEARER)){
             // 去掉Bearer前缀
             String token = jwt.substring(Header.BEARER.length());
-            // 从JWT中提取UserID
-            String userId = JwtUtil.getUserIdFromJWT(token);
-            ServerHttpRequest mutatedRequest = request.mutate()
-                    .headers(headers -> {
-                        headers.remove(Header.AUTHORIZATION);
-                        headers.set(Header.X_USER_ID, userId);
-                    })
-                    .build();
-            exchange = exchange.mutate().request(mutatedRequest).build();
+            try {
+                // 从 JWT 解析出用户详情对象，按字段拆成多个内部 header
+                UserDetailDto userDetails = jwtUtil.getUserDetailFromJWT(token);
+                String userId = String.valueOf(userDetails.getUserId());
+                String rolesJson = toJson(userDetails.getRoles());
+                String authoritiesJson = toJson(userDetails.getAuthorities());
+                // 签名
+                String signature = signatureUtil.calculateHmac(userId + rolesJson + authoritiesJson);
+                ServerHttpRequest mutatedRequest = request.mutate()
+                        .headers(headers -> {
+                            headers.remove(Header.AUTHORIZATION);
+                            headers.set(Header.X_USER_ID, userId);
+                            headers.set(Header.X_USER_ROLES, rolesJson);
+                            headers.set(Header.X_USER_AUTHORITIES, authoritiesJson);
+                            headers.set(Header.X_SIGNATURE, signature);
+                        })
+                        .build();
+                exchange = exchange.mutate().request(mutatedRequest).build();
+            } catch (Exception e) {
+                throw new BusinessException(GatewayStatus.TOKEN_INVALID);
+            }
         }
 
         // 2: 检查请求是否在白名单中
@@ -72,5 +93,9 @@ public class JwtFilter implements GlobalFilter {
                     boolean pathMatch = pathMatcher.match(entry.pathPattern(), path);
                     return methodMatch && pathMatch;
                 });
+    }
+
+    private String toJson(Object obj) throws JsonProcessingException {
+        return objectMapper.writeValueAsString(obj);
     }
 }

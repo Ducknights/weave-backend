@@ -15,7 +15,7 @@ import java.util.List;
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class PostDetailVo {
-    private Long id;            // postID
+    private Long postId;        // postID
     private Long userId;        // 用户id
     private String username;    // 用户名
     private Long clubId;        // 社团id

@@ -60,6 +60,14 @@ public class RedisConfig {
 
     @Bean
     @ConditionalOnMissingBean
+    public ListRedisHandler listRedisHandler(StringRedisTemplate stringRedisTemplate,
+                                             ObjectMapper redisObjectMapper,
+                                             RedisHelper redisHelper) {
+        return new ListRedisHandler(stringRedisTemplate, redisObjectMapper, redisHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public SetRedisHandler setRedisHandler(StringRedisTemplate stringRedisTemplate,
                                            RedisHelper redisHelper) {
         return new SetRedisHandler(stringRedisTemplate, redisHelper);
@@ -85,9 +93,10 @@ public class RedisConfig {
     @Bean
     @ConditionalOnMissingBean
     public RedisUtil redisUtil(StringRedisHandler stringRedisHandler,
+                               ListRedisHandler listRedisHandler,
                                SetRedisHandler setRedisHandler,
                                ZSetRedisHandler zSetRedisHandler,
                                JsonRedisHandler jsonRedisHandler) {
-        return new RedisUtil(stringRedisHandler, setRedisHandler, zSetRedisHandler, jsonRedisHandler);
+        return new RedisUtil(stringRedisHandler, listRedisHandler, setRedisHandler, zSetRedisHandler, jsonRedisHandler);
     }
 }

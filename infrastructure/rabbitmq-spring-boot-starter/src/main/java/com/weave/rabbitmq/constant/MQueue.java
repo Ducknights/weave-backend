@@ -9,6 +9,10 @@ public class MQueue {
     public static final String CAPTCHA_ROUTING_KEY = "captcha";
     public static final String CAPTCHA_QUEUE = "captcha_queue";
 
+    // 重置密码
+    public static final String RESET_PASSWORD_ROUTING_KEY = "reset.password";
+    public static final String RESET_PASSWORD_QUEUE = "reset_password_queue";
+
     // 用户登录相关队列
     public static final String USER_CACHE_ROUTING_KEY = "user.cache";
     public static final String USER_CACHE_QUEUE = "user_cache_queue";
@@ -61,7 +65,11 @@ public class MQueue {
     public static final String POST_CACHE_DLQ = "post_cache_queue_dlq";
     public static final String POST_CACHE_DLQ_ROUTING_KEY = "post.cache.dlq";
 
-    // 聊天相关队列
+    // 聊天相关队列（无需死信队列）
     public static final String CHAT_PUSH_ROUTING_KEY = "chat.push";
     public static final String CHAT_PUSH_QUEUE = "chat_push_queue";
+
+    // 异步缓存(无需死信队列)
+    public static final String ASYNC_CACHE_ROUTING_KEY = "async.cache";
+    public static final String ASYNC_CACHE_QUEUE = "async_cache_queue";
 }
