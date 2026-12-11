@@ -2,27 +2,32 @@ package com.weave.user.service.impl;
 
 import com.weave.minio.util.MinioUtil;
 import com.weave.model.model.dto.UserBriefDto;
+import com.weave.model.model.dto.file.FilePresignItem;
+import com.weave.model.model.dto.file.FilePresignRequest;
 import com.weave.user.config.AvatarUploadProperties;
 import com.weave.user.exception.BusinessException;
+import com.weave.user.feign.UploadFeignClient;
 import com.weave.user.model.dto.AvatarPresignDto;
 import com.weave.user.model.dto.UpdateUserInfoDto;
 import com.weave.user.model.eunms.UserApiStatus;
 import com.weave.user.model.vo.AvatarPresignVo;
 import com.weave.user.service.UserInfoService;
+import feign.FeignException;
 import io.minio.StatObjectResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AvatarUploadServiceImplTest {
@@ -30,28 +35,36 @@ class AvatarUploadServiceImplTest {
     private MinioUtil minioUtil;
     private UserInfoService userInfoService;
     private AvatarUploadProperties properties;
+    private UploadFeignClient uploadFeignClient;
     private AvatarUploadServiceImpl service;
 
     @BeforeEach
     void setUp() {
         minioUtil = mock(MinioUtil.class);
         userInfoService = mock(UserInfoService.class);
+        uploadFeignClient = mock(UploadFeignClient.class);
         properties = new AvatarUploadProperties();
-        service = new AvatarUploadServiceImpl(minioUtil, userInfoService, properties);
-        when(minioUtil.presignPut(anyString(), anyString(), anyInt()))
-                .thenReturn("http://localhost:9000/avatar-upload");
+        service = new AvatarUploadServiceImpl(minioUtil, userInfoService, properties, uploadFeignClient);
     }
 
     @Test
-    void presignShouldGenerateOwnedKey() {
+    void presignShouldDelegateToUploadService() {
+        when(uploadFeignClient.presign(any(FilePresignRequest.class))).thenReturn(List.of(
+                new FilePresignItem("avatar/1001/abc.png", "http://localhost:9000/avatar-upload",
+                        Map.of("Content-Type", "image/png"), 300)));
+
         AvatarPresignVo vo = service.presign(1001L, image("a.png", 1024L));
 
-        assertTrue(vo.getObjectName().startsWith("avatar/1001/"));
-        assertTrue(vo.getObjectName().endsWith(".png"));
+        assertEquals("avatar/1001/abc.png", vo.getObjectName());
         assertEquals("PUT", vo.getMethod());
         assertEquals("image/png", vo.getHeaders().get("Content-Type"));
         assertEquals("http://localhost:9000/avatar-upload", vo.getUploadUrl());
         assertEquals(300, vo.getExpiresIn());
+
+        ArgumentCaptor<FilePresignRequest> captor = ArgumentCaptor.forClass(FilePresignRequest.class);
+        verify(uploadFeignClient).presign(captor.capture());
+        assertEquals(1001L, captor.getValue().userId());
+        assertEquals(List.of("image/png"), captor.getValue().contentTypes());
     }
 
     @Test
@@ -63,6 +76,7 @@ class AvatarUploadServiceImplTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.presign(1L, dto));
         assertEquals(UserApiStatus.AVATAR_FORMAT_ERROR, ex.getStatus());
+        verifyNoInteractions(uploadFeignClient);
     }
 
     @Test
@@ -70,6 +84,7 @@ class AvatarUploadServiceImplTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.presign(1L, image("a.jpg", 3L * 1024 * 1024)));
         assertEquals(UserApiStatus.AVATAR_SIZE_TOO_LARGE, ex.getStatus());
+        verifyNoInteractions(uploadFeignClient);
     }
 
     @Test
@@ -79,6 +94,18 @@ class AvatarUploadServiceImplTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.presign(1L, image("a.jpg", 1024L)));
         assertEquals(UserApiStatus.AVATAR_UPLOAD_DISABLED, ex.getStatus());
+        verifyNoInteractions(uploadFeignClient);
+    }
+
+    @Test
+    void presignShouldMapRemoteFailureToUnavailable() {
+        FeignException serverError = mock(FeignException.class);
+        when(serverError.status()).thenReturn(500);
+        when(uploadFeignClient.presign(any(FilePresignRequest.class))).thenThrow(serverError);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.presign(1L, image("a.jpg", 1024L)));
+        assertEquals(UserApiStatus.AVATAR_UPLOAD_UNAVAILABLE, ex.getStatus());
     }
 
     @Test

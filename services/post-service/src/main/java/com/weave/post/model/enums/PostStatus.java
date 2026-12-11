@@ -6,7 +6,7 @@ import lombok.Getter;
 
 /**
  * 帖子状态枚举
- * 草稿与审核流程已解耦至 draft-service，帖子仅保留发布后状态。
+ * 草稿与审核流程在同一个内容服务的 com.weave.draft 包内，帖子仅保留发布后状态。
  * code 保持与历史数据一致。
  */
 @Getter

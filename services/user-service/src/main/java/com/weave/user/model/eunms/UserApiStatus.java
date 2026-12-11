@@ -105,6 +105,7 @@ public enum UserApiStatus implements ApiStatus {
     // 服务器错误 (5xx)
     SYSTEM_ERROR(500, "系统错误"),
     AVATAR_UPLOAD_DISABLED(503, "头像直传功能未启用"),
+    AVATAR_UPLOAD_UNAVAILABLE(503, "上传服务暂不可用，请稍后重试"),
     CREATE_USER_FAILED(500, "创建用户失败"),
     UPDATE_USER_FAILED(500, "更新用户失败"),
     DELETE_USER_FAILED(500, "删除用户失败"),

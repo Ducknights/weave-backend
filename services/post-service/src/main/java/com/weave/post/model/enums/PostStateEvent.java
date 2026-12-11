@@ -2,7 +2,7 @@ package com.weave.post.model.enums;
 
 /**
  * 帖子状态转换事件
- * 草稿与审核相关事件已解耦至 draft-service。
+ * 草稿与审核相关事件在 com.weave.draft 包内（同一内容服务）。
  */
 public enum PostStateEvent {
     /** 隐藏帖子 */

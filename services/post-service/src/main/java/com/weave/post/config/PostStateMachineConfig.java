@@ -17,7 +17,8 @@ import java.util.EnumSet;
  */
 @Log4j2
 @Configuration
-@EnableStateMachineFactory
+// 与 DraftStateMachineConfig 同处一个进程，必须显式命名，否则 Bean 名冲突导致启动失败
+@EnableStateMachineFactory(name = "postStateMachineFactory")
 public class PostStateMachineConfig extends EnumStateMachineConfigurerAdapter<PostStatus, PostStateEvent> {
 
     @Override

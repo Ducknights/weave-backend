@@ -77,7 +77,7 @@ public class PostServiceTest {
     @Disabled
     @Test
     public void createPost() {
-        // 草稿创建与审核发布流程已解耦至 draft-service，
+        // 草稿创建与审核发布流程在 com.weave.draft 包内（同一内容服务），
         // post-service 通过消费草稿发布消息落库，不再直接创建帖子。
     }
 

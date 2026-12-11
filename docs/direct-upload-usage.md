@@ -4,7 +4,7 @@
 >
 > 两条直传链路：**小文件单次 PUT**（`/presign`）与 **大文件分片直传**（`/multipart/*`，默认 >16MB 走这条）；头像同样改为直传（`/api/user/avatar/presign` + `/confirm`）。
 >
-> 模块边界：`minio-spring-boot-starter` 只做 MinIO 原子操作（含分片 create/complete/abort）；`file-spring-boot-starter` 只做通用文件上传/下载/删除/预签名；头像规格策略在 user-service，草稿的类型/大小/Key 策略在 `DraftUploadPolicy`。
+> 模块边界：`minio-spring-boot-starter` 只做 MinIO 原子操作（含分片 create/complete/abort）；`file-spring-boot-starter` 只做通用文件上传/下载/删除/预签名；**`upload-service`（独立服务）是直传签发的唯一入口**——对象 Key 布局、允许类型、大小上限、分片参数、presign 配额都在那里；内容服务（`post-service`，已合并原 draft-service）保留直传登记表、保存草稿时的 stat 校验与孤儿清理；头像的 confirm 校验在 user-service。前端 API 路径**保持不变**，`/api/draft/file/**` 仍打到内容服务，由它内部调用 upload-service 签发。
 
 ## 1. 改动概览
 
@@ -12,20 +12,28 @@
 | --- | --- |
 | `minio-spring-boot-starter` | 只保留 `MinioClient` / `MinioAsyncClient` / `MinioUtil`（put/get/stat/预签名/分片）；`MinioConfig` 新增 `public-endpoint`、`region`；预签名使用公网地址，内部操作使用内网地址 |
 | `file-spring-boot-starter` | 新增通用文件门面 `FileService`（上传字节/流、下载、删除、预签名 URL）；不含压缩/类型策略，不依赖 Redis/Web |
-| `draft-service` | 新增 `POST /api/draft/file/presign` 与分片直传四接口 `/multipart/init|parts|complete|abort`；保存/更新草稿时校验直传对象；新增 `draft_upload_record` 登记表与每日清理任务 |
+| `upload-service`（新） | 直传控制面：`/internal/file/presign`、`/internal/file/multipart/{init,parts,complete,abort}`、`/internal/file/policies`；对象 Key 与类型/大小/分片参数策略、presign 配额；**无数据库、不碰文件字节** |
+| `post-service`（内容服务） | 原 draft-service 已并入：草稿 CRUD、提交审核、审核通过即发布（同库同事务）；`/api/draft/file/presign` 与分片四接口对外契约不变，内部转发给 upload-service 签发；保留 `draft_upload_record` 登记表与每日清理任务 |
 | `user-service` | 新增头像直传 `POST /api/user/avatar/presign`、`/api/user/avatar/confirm`；头像规格校验在 `AvatarUploadServiceImpl`，`FileUrlService` 负责头像 URL 缓存 |
 | `post-service` | 新增 `FileUrlService` 负责帖子资源 URL 缓存；增加 `minio.public-endpoint` |
 | 前端 | 新增直传 API（单次 + 分片）、上传工具（进度/取消/重试/ETag）、图片压缩工具；头像改走直传；**旧 multipart 接口已删除，压缩完全前置到浏览器** |
 
 ## 2. 数据库变更
 
-在 `weave-draft` 库执行 [`docs/sql/direct-upload.sql`](sql/direct-upload.sql)。
+草稿相关三张表已随 `draft-service` 合并进内容服务的库：在 **`weave-post`** 执行
+[`docs/sql/content-single-db.sql`](sql/content-single-db.sql)（`draft` / `draft_resource` / `draft_upload_record`）。
 
-如果 `draft_resource` 的列已存在，跳过对应 `ALTER` 即可。
+历史库 `weave-draft` 的 `draft` 表列名是 `tittle` / `update_time`（拼写错误，实体一直对不上），
+合并脚本按 `title` / `updated_time` 重建，旧表可以不再使用。
 
 ## 3. 配置
 
-`draft-service` 的 `application.yml` 已增加：
+同一个 `weave.file.direct-upload` 前缀由两个服务分别绑定：
+**upload-service 绑签发侧字段**（类型白名单、大小上限、分片参数、有效期），
+**内容服务绑验收侧字段**（key-prefix、大小上限、允许类型、retention、cleanup-cron）。
+两边都改了才是完整的一次改配置：签发上限与验收上限必须一致，且验收上限不能大于签发上限。
+
+`upload-service` 的 `application.yml`：
 
 ```yaml
 minio:
@@ -36,49 +44,71 @@ minio:
 
 weave:
   file:
-    direct-upload:
+    direct-upload:          # 签发侧（唯一真相）
       enabled: true
       presign-expiry: 10m
       max-image-size: 10MB
       max-video-size: 200MB
       max-files-per-batch: 9
-      # 超过该大小走分片直传
       multipart-threshold: 16MB
-      # 分片大小；小于 5MB 会被抬到 5MB（S3/MinIO 硬约束）
       part-size: 5MB
-      # 单次签发分片 URL 的数量上限（前端按批申请）
       max-parts-per-batch: 9
-      # 单文件最大分片数；超过时自动增大分片
       max-parts: 1000
       key-prefix: res/
-      retention: 7d
-      cleanup-cron: "0 0 3 * * ?"
+      allowed-image-types: image/jpeg,image/png
+      allowed-video-types: video/mp4
+    avatar-upload:
+      enabled: true
+      presign-expiry: 5m
+      max-size: 2MB
+      key-prefix: avatar/
+      allowed-types: image/jpeg,image/png,image/webp,image/gif
+    upload-quota:
+      enabled: true
+      max-presign-per-hour: 300
 ```
 
-`user-service` 的 `application.yml` 增加头像直传配置：
+内容服务（`post-service`）只保留验收侧字段：
+
+```yaml
+weave:
+  file:
+    direct-upload:
+      key-prefix: res/
+      max-image-size: 10MB
+      max-video-size: 200MB
+      allowed-image-types: image/jpeg,image/png
+      allowed-video-types: video/mp4
+      retention: 7d
+      cleanup-cron: "0 0 4 * * ?"
+```
+
+`user-service` 的 `application.yml` 增加头像验收配置（签发配置在 upload-service）：
 
 ```yaml
 weave:
   file:
     avatar-upload:
       enabled: true
-      presign-expiry: 5m
       max-size: 2MB
       # 头像对象 Key：avatar/{userId}/{uuid}.{ext}
       key-prefix: avatar/
+      allowed-types: image/jpeg,image/png,image/webp,image/gif
 ```
 
-- `public-endpoint` 是**浏览器**访问 MinIO 的地址。本地 MinIO 在 Docker 中映射到主机 `9000` 端口时，填 `http://localhost:9000` 即可。
-- `region` 默认 `us-east-1`。显式配置后预签名不再请求 `GetBucketLocation`，也避免依赖公网 endpoint 的服务端可达性；如果 MinIO 容器设置了 `MINIO_REGION`，这里要保持一致。
-- 上传大视频时，如果网络较慢，可把 `presign-expiry` 调到 `30m`（上限 7 天）。分片 URL 是按批现签的，因此调大有效期意味着"一批分片可以传更久"。
-- 用手机/局域网调试时，把它改成主机的局域网 IP（如 `http://192.168.1.10:9000`），不要用 `localhost`。
+- `public-endpoint` 是**浏览器**访问 MinIO 的地址，只有 upload-service 需要配（它负责签发）。本地 MinIO 在 Docker 中映射到主机 `9000` 端口时，填 `http://localhost:9000` 即可。
+- `region` 默认 `us-east-1`。显式配置后预签名不再请求 `GetBucketLocation`；如果 MinIO 容器设置了 `MINIO_REGION`，这里要保持一致。
+- 上传大视频时，如果网络较慢，可把 `presign-expiry` 调到 `30m`（上限 7 天）。分片 URL 是按批现签的，调大意味着"一批分片可以传更久"。
+- 用手机/局域网调试时，把 `public-endpoint` 改成主机的局域网 IP（如 `http://192.168.1.10:9000`），不要用 `localhost`。
 - 生产环境建议独立子域 + HTTPS（如 `https://files.example.com`），并通过环境变量 `MINIO_PUBLIC_ENDPOINT` 注入。
+- `/internal/file/**` 需要 `weave.internal.secret`：内容服务/用户服务的 Feign 客户端会自动带上 `X-Internal-Secret` 头；未配置密钥时 upload-service 放行并打印警告（仅限本地开发）。
+- **想放开 webp/gif/webm/mov 只需改配置**：签发侧的扩展名映射已覆盖 `webp`/`gif`/`webm`/`mov`（旧实现只映射 jpg/png/mp4，导致这几种"类型校验通过却推不出扩展名"被拒）。把两个服务配置里的 `allowed-image-types` / `allowed-video-types` 一起放宽即可，无需改代码。
 
 ## 4. MinIO CORS
 
 前端页面与 MinIO 不同源（例如页面在 `http://localhost:5173` 或 `http://localhost`，MinIO 在 `http://localhost:9000`），上传会触发 CORS 预检。
 
-先确认桶存在（draft-service 默认使用 `post` 桶）：
+先确认桶存在（内容服务与 upload-service 默认使用 `post` 桶）：
 
 ```bash
 mc alias set local http://localhost:9000 minioadmin minioadmin
@@ -378,7 +408,8 @@ curl -i -X OPTIONS "<uploadUrl>" \
 ## 9. 回滚
 
 - 直传对象仍可通过 `GET /api/post/file/url` 读取，无需数据迁移；已存在的旧对象继续可读。
-- 若要关闭直传：`weave.file.direct-upload.enabled=false`，presign 与分片接口返回 503。
+- 若要关闭直传：在 **upload-service** 配 `weave.file.direct-upload.enabled=false`（草稿）或 `weave.file.avatar-upload.enabled=false`（头像），presign 与分片接口返回 503；内容服务/用户服务会把它翻译成 `UPLOAD_DISABLED` / `AVATAR_UPLOAD_DISABLED`。
+- 若要回滚到「签名本地化」（不部署 upload-service）：把内容服务/用户服务的 Feign 客户端换成本地实现即可——`UploadSignService` 的接口与实现仍是分层的，见 [upload-service.md](upload-service.md) §6。
 - ⚠️ **服务端中转上传（`POST /api/draft/file`、`POST /api/user/avatar/upload`）及其压缩逻辑
   （`DraftMultipartUploadService`、`ImageCompressUtil`、`AvatarCompressUtil`）已删除**。
   工作区不是 git 仓库，无法用版本控制回退；如需恢复，只能按本文档 §5 的接口约定重写，

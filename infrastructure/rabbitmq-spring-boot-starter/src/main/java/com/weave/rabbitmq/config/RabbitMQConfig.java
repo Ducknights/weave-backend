@@ -226,48 +226,6 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(postSyncDlq).to(dlxExchange).with(MQueue.POST_SYNC_DLQ_ROUTING_KEY);
     }
 
-    // 草稿发布队列
-    @Bean
-    public Queue draftPublishQueue() {
-        return durableQueueWithDlq(MQueue.DRAFT_PUBLISH_QUEUE, MQueue.DRAFT_PUBLISH_DLQ_ROUTING_KEY);
-    }
-
-    @Bean
-    public Binding draftPublishBinding(Queue draftPublishQueue, TopicExchange topicExchange) {
-        return BindingBuilder.bind(draftPublishQueue).to(topicExchange).with(MQueue.DRAFT_PUBLISH_ROUTING_KEY);
-    }
-
-    @Bean
-    public Queue draftPublishDlq() {
-        return QueueBuilder.durable(MQueue.DRAFT_PUBLISH_DLQ).build();
-    }
-
-    @Bean
-    public Binding draftPublishDlqBinding(Queue draftPublishDlq, TopicExchange dlxExchange) {
-        return BindingBuilder.bind(draftPublishDlq).to(dlxExchange).with(MQueue.DRAFT_PUBLISH_DLQ_ROUTING_KEY);
-    }
-
-    // 草稿发布结果回执队列
-    @Bean
-    public Queue draftPublishResultQueue() {
-        return durableQueueWithDlq(MQueue.DRAFT_PUBLISH_RESULT_QUEUE, MQueue.DRAFT_PUBLISH_RESULT_DLQ_ROUTING_KEY);
-    }
-
-    @Bean
-    public Binding draftPublishResultBinding(Queue draftPublishResultQueue, TopicExchange topicExchange) {
-        return BindingBuilder.bind(draftPublishResultQueue).to(topicExchange).with(MQueue.DRAFT_PUBLISH_RESULT_ROUTING_KEY);
-    }
-
-    @Bean
-    public Queue draftPublishResultDlq() {
-        return QueueBuilder.durable(MQueue.DRAFT_PUBLISH_RESULT_DLQ).build();
-    }
-
-    @Bean
-    public Binding draftPublishResultDlqBinding(Queue draftPublishResultDlq, TopicExchange dlxExchange) {
-        return BindingBuilder.bind(draftPublishResultDlq).to(dlxExchange).with(MQueue.DRAFT_PUBLISH_RESULT_DLQ_ROUTING_KEY);
-    }
-
     // 帖子缓存队列
     @Bean
     public Queue postCacheQueue() {

@@ -182,8 +182,8 @@
    | gateway | 80 | API 网关统一入口 |
    | auth-service | 4000 | 认证服务 |
    | captcha-service | 4200 | 验证码服务 |
-   | post-service | 4700 | 帖子服务 |
-   | draft-service | 4701 | 草稿服务 |
+   | post-service | 4700 | 内容服务（帖子 + 草稿/审核，原 draft-service 已合并） |
+   | upload-service | 4702 | 上传服务（直传签名 + 对象 Key 策略 + 配额，无数据库） |
    | comment-service | 4400 | 评论服务 |
    | club-service | 4500 | 社团服务 |
    | search-service | 4600 | 搜索服务 |
@@ -229,8 +229,8 @@ weave-backend/
 └── services/                         # 业务服务层
     ├── auth-service/                 # 认证服务
     ├── user-service/                 # 用户服务
-    ├── post-service/                 # 帖子服务
-    ├── draft-service/                # 草稿服务
+    ├── post-service/                 # 内容服务（帖子 + 草稿/审核 + 直传登记与清理）
+    ├── upload-service/               # 上传服务（直传签名/分片/策略/配额，无数据库）
     ├── comment-service/              # 评论服务
     ├── club-service/                 # 社团服务
     ├── search-service/               # 搜索服务
@@ -277,9 +277,9 @@ weave-backend/
 | 服务 | 核心功能 |
 | :--- | :--- |
 | **auth-service** | 账号密码登录、发送注册验证码、验证码校验并注册、退出登录、刷新 Token |
-| **user-service** | 用户信息 CRUD、批量查询（Feign 调用）、关注/取消关注、拉黑/解除拉黑、禁言管理、头像压缩上传（user-service 压缩 + file starter 存储） |
-| **post-service** | 帖子发布/删除/分页查询、热门/推荐帖子获取、点赞/收藏/浏览行为记录、文件预签名 URL、通过 RabbitMQ 发布行为消息；采用 CQRS 模式分离读写 |
-| **draft-service** | 草稿保存、资源直传（预签名 + 保存校验 + 孤儿清理）、提交审核状态机 |
+| **user-service** | 用户信息 CRUD、批量查询（Feign 调用）、关注/取消关注、拉黑/解除拉黑、禁言管理、头像直传（签名由 upload-service 提供，confirm 时本地校验并写库） |
+| **post-service** | 内容服务：帖子发布/删除/分页查询、热门/推荐帖子、点赞/收藏/浏览行为、文件预签名 URL，以及**草稿保存/提交审核/审核通过即发布**（与帖子同库同事务）；采用 CQRS 模式分离读写 |
+| **upload-service** | 上传控制面：对象 Key 生成、单次 PUT 与分片预签名、类型/大小/有效期策略、pre-sign 配额；不持有数据库、不碰文件字节，是「允许上传什么」的唯一真相 |
 | **comment-service** | 基于 MongoDB 存储评论数据、发表/回复评论（树形结构）、分页查询/排序/点赞、评论隐藏/删除 |
 | **club-service** | 社团创建/删除/查询、社团成员管理（加入/退出）、社团活动 CRUD |
 | **search-service** | Elasticsearch 全文搜索、IK 中文分词器、监听 RabbitMQ 同步帖子数据到 ES、搜索结果与帖子详情聚合返回 |
