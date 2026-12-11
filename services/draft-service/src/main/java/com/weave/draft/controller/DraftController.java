@@ -7,6 +7,7 @@ import com.weave.draft.model.enums.DraftApiStatus;
 import com.weave.draft.model.vo.DraftVo;
 import com.weave.draft.service.DraftService;
 import com.weave.security.util.SecurityUtils;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class DraftController {
      */
     @PostMapping
     @PreAuthorize("hasAnyRole('USER', 'OFFICER')")
-    public ResponseEntity<ApiResult<Long>> saveDraft(@RequestBody DraftDto draftDto) {
+    public ResponseEntity<ApiResult<Long>> saveDraft(@Valid @RequestBody DraftDto draftDto) {
         Long userId = SecurityUtils.getCurrentUserId();
         Long draftId = draftService.saveDraft(userId, draftDto);
         return ResponseEntity.ok(DraftApiStatus.SAVE_DRAFT_SUCCESS.response(draftId));
@@ -44,7 +45,7 @@ public class DraftController {
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('USER', 'OFFICER')")
-    public ResponseEntity<ApiResult<Void>> updateDraft(@PathVariable Long id, @RequestBody DraftDto draftDto) {
+    public ResponseEntity<ApiResult<Void>> updateDraft(@PathVariable Long id, @Valid @RequestBody DraftDto draftDto) {
         Long userId = SecurityUtils.getCurrentUserId();
         draftService.updateDraft(id, userId, draftDto);
         return ResponseEntity.ok(DraftApiStatus.UPDATE_SUCCESS.response());
@@ -113,14 +114,15 @@ public class DraftController {
     }
 
     /**
-     * 获取所有待审核的草稿列表（审核员/管理员）
-     * GET /api/draft/review
+     * 拉取一条待审核的帖子（抢占式领取，避免多人重复审核）
+     * GET /api/draft/review/claim
      */
-    @GetMapping("/review")
+    @GetMapping("/review/claim")
     @PreAuthorize("hasAnyRole('ADMIN', 'OFFICER')")
-    public ResponseEntity<ApiResult<List<DraftVo>>> getAllPendingDrafts() {
-        List<DraftVo> vos = draftService.getAllPendingDrafts();
-        return ResponseEntity.ok(DraftApiStatus.SUCCESS.response(vos));
+    public ResponseEntity<ApiResult<DraftVo>> claimPendingDraft() {
+        Long reviewerId = SecurityUtils.getCurrentUserId();
+        DraftVo vo = draftService.claimPendingDraft(reviewerId);
+        return ResponseEntity.ok(DraftApiStatus.SUCCESS.response(vo));
     }
 
     @GetMapping("/health")

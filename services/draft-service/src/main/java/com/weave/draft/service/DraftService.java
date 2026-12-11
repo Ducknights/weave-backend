@@ -27,15 +27,12 @@ public interface DraftService extends IService<Draft> {
     /** 审核驳回（审核中 -> 审核驳回） */
     void reject(Long draftId, Long reviewerId, String remark);
 
+    /** 处理发布结果回执：回写 publishedPostId 并归档草稿 */
+    void handlePublishResult(Long draftId, Long postId);
+
     /** 获取草稿详情 */
-    DraftVo getDraftDetail(Long draftId, Long userId);
+    DraftVo getDraftDetail(Long userId);
 
-    /** 获取当前用户的草稿列表 */
-    List<DraftVo> getMyDrafts(Long userId);
-
-    /** 获取当前用户待审核的草稿列表 */
-    List<DraftVo> getMyPendingDrafts(Long userId);
-
-    /** 获取所有待审核的草稿列表（审核员/管理员） */
-    List<DraftVo> getAllPendingDrafts();
+    /** 拉取一条待审核的帖子（基于 Redisson 分布式锁抢占，避免多人重复审核） */
+    DraftVo claimPendingDraft(Long reviewerId);
 }

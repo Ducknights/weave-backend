@@ -61,6 +61,33 @@ mybatis-plus:
 
 minio:
   endpoint: ${MINIO_ENDPOINT}
+  # 浏览器可达地址，用于生成预签名 URL；本地开发默认 localhost:9000
+  public-endpoint: "${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}"
+  # MinIO 默认区域；如服务端设置过 MINIO_REGION，请保持一致
+  region: ${MINIO_REGION:us-east-1}
   access-key: ${MINIO_ACCESS_KEY}
   secret-key: ${MINIO_SECRET_KEY}
   bucket: ${MINIO_BUCKET}
+
+weave:
+  file:
+    direct-upload:
+      # 预签名上传 URL 有效期
+      presign-expiry: 10m
+      # 单文件大小上限
+      max-image-size: 10MB
+      max-video-size: 200MB
+      # 超过该大小的文件走分片直传（init → parts → complete），小于则单次 PUT
+      multipart-threshold: 16MB
+      # 分片大小；S3/MinIO 要求除最后一片外不小于 5MB，更小的配置会被抬到 5MB
+      part-size: 5MB
+      # 单次签发分片 URL 的数量上限
+      max-parts-per-batch: 9
+      # 单文件允许的最大分片数；超过时自动增大分片大小
+      max-parts: 1000
+      # 直传对象 Key 前缀：res/{userId}/{yyyyMM}/{uuid}.{ext}
+      key-prefix: res/
+      # 未被草稿引用的上传记录保留时长，超时后由定时任务删除对象
+      retention: 7d
+      # 清理任务执行时间（默认每天 04:00）
+      cleanup-cron: "0 0 4 * * ?"

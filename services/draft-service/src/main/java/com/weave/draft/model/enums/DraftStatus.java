@@ -12,7 +12,8 @@ public enum DraftStatus {
     DRAFT(1, "草稿"),
     PENDING(2, "审核中"),
     APPROVED(3, "审核通过"),
-    REJECTED(4, "审核驳回");
+    REJECTED(4, "审核驳回"),
+    ARCHIVED(5, "已归档");
 
     @EnumValue
     private final int code;

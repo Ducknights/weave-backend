@@ -1,9 +1,9 @@
 package com.weave.draft.model.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.NonNull;
 
 import java.util.List;
 
@@ -15,8 +15,8 @@ import java.util.List;
 @NoArgsConstructor
 public class DraftDto {
     private Long clubId;
-    @NonNull
+    @NotBlank(message = "草稿标题不能为空")
     private String title;
     private String content;
-    private List<String> coverImage;
+    private List<String> resPath;
 }
