@@ -22,7 +22,10 @@ public enum AuthApiStatus implements ApiStatus {
     CODE_ERROR(400, "验证码错误"),
     LOGOUT_FAILED(401, "登出失败"),
     TOKEN_GENERATE_FAILED(500, "令牌生成失败"),
-    SYSTEM_ERROR(500, "系统错误");
+    SYSTEM_ERROR(500, "系统错误"),
+    PASSWORD_RESET_SUCCESS(200, "密码重置成功"),
+    RESET_TOKEN_INVALID(401, "重置令牌无效或已过期"),
+    RESET_EMAIL_SENT(200, "重置密码邮件已发送");
 
     private final int code;
     private final String msg;

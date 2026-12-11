@@ -12,6 +12,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import org.weave.captcha.model.dto.RestEmailDto;
 
 import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
@@ -38,6 +39,9 @@ public class EmailService {
 
     @Value("${spring.mail.username}")
     private String fromAddress;
+
+    @Value("${app.email.reset-password-url}")
+    private String resetPasswordUrl;
 
     /**
      * 使用Thymeleaf模板发送HTML邮件
@@ -75,7 +79,7 @@ public class EmailService {
         try {
             MimeMessage message = javaMailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            
+
             helper.setFrom(fromAddress, fromName);
             helper.setTo(to);
             helper.setReplyTo(replyTo);
@@ -107,5 +111,22 @@ public class EmailService {
         sendTemplateEmail(email, "邮箱验证码", "verificationCode-template", contextVariables);
 
         return verificationCode;
+    }
+
+    /**
+     * 发送重置密码邮件
+     *
+     * @param dto 收件人邮箱与重置令牌
+     */
+    public void sendResetPasswordEmail(RestEmailDto dto) {
+        String token = dto.getToken();
+        String email = dto.getEmail();
+        // 重置链接：令牌以查询参数携带，由页面取出后放进 Reset-Password 请求头
+        String resetUrl = resetPasswordUrl + "?token=" + token;
+        // 准备模板变量
+        Map<String, Object> contextVariables = new HashMap<>();
+        contextVariables.put("resetUrl", resetUrl);
+        // 发送模板邮件
+        sendTemplateEmail(email, "重置密码", "resetPassword-template", contextVariables);
     }
 }

@@ -47,7 +47,7 @@ public class AuthController {
     /**
      * 发送验证码
      */
-    @PostMapping("/register/code")
+    @PostMapping("/register/step1")
     public ResponseEntity<ApiResult<Void>> sendCode(@Valid @NotNull @RequestBody ApiRequestDto apiRequestDto) {
         authService.sendCode(apiRequestDto);
         return ResponseEntity.ok()
@@ -57,12 +57,34 @@ public class AuthController {
     /**
      * 验证验证码
      */
-    @PostMapping("/register/code/verify")
+    @PostMapping("/register/step2")
     public ResponseEntity<ApiResult<Void>> verify(@Valid @NotNull @RequestBody VerifyCodeDto dto) {
         log.info("verify: {}", dto);
         authService.verifyCode(dto);
         return ResponseEntity.status(201)
                 .body(AuthApiStatus.REGISTER_SUCCESS.response());
+    }
+
+    /**
+     * 重置密码 —— 发送重置密码邮件
+     */
+    @PostMapping("/reset/step1")
+    public ResponseEntity<ApiResult<Void>> resetPasswordStep1(@RequestParam String email) {
+        authService.sendResetPasswordEmail(email);
+        return ResponseEntity.ok()
+                .body(AuthApiStatus.RESET_EMAIL_SENT.response());
+    }
+
+    /**
+     * 重置密码 —— 携带重置令牌设置新密码
+     */
+    @PostMapping("/reset/step2")
+    public ResponseEntity<ApiResult<Void>> resetPasswordStep2(
+            @RequestHeader(value = Header.RESET_PASSWORD) String resetPasswordToken,
+            @Valid @NotNull @RequestBody ResetPasswordDto dto) {
+        authService.resetPassword(resetPasswordToken, dto);
+        return ResponseEntity.ok()
+                .body(AuthApiStatus.PASSWORD_RESET_SUCCESS.response());
     }
 
     /**
@@ -104,5 +126,4 @@ public class AuthController {
         }).orElseGet(() -> ResponseEntity.ok()
                 .body(AuthApiStatus.NEW_TOKEN_SUCCESS.response(dto)));
     }
-
 }
