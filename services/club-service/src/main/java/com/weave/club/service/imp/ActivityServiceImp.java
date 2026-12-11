@@ -1,5 +1,7 @@
 package com.weave.club.service.imp;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.weave.redis.annotation.RedisCacheEvict;
 import lombok.extern.log4j.Log4j2;
 import com.weave.club.exception.BusinessException;
 import com.weave.club.model.entity.Activity;
@@ -26,11 +28,9 @@ public class ActivityServiceImp implements ActivityService {
     private final ActivityMapper activityMapper;
 
     @Override
-    public Activity creatActivity(Activity activity) {
-        if(activityMapper.insert(activity)>0){
-            return activity;
-        }
-        return null;
+    @RedisCacheEvict(value = CacheKey.ACTIVITY, key ="'activityId:'+ #activity.id")
+    public void creatActivity(Activity activity) {
+        activityMapper.insert(activity);
     }
 
     @Override
@@ -67,6 +67,8 @@ public class ActivityServiceImp implements ActivityService {
 
     @Override
     public List<Activity> getActivitiesByClubId(Integer clubId) {
-        return activityMapper.getActivitiesByClubId(clubId);
+        // 查询社团活动（查询条件在 Service 层构建）
+        return activityMapper.selectList(new LambdaQueryWrapper<Activity>()
+                .eq(Activity::getClubId, clubId));
     }
 }

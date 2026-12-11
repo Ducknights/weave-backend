@@ -19,7 +19,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/club/activities")
+@RequestMapping("/api/activity")
 @RequiredArgsConstructor
 public class ActivityController {
 
@@ -31,20 +31,20 @@ public class ActivityController {
      * @return 响应结果，包含创建的活动信息
      */
     @PostMapping()
-    public ResponseEntity<ApiResult<Activity>> creatActivity(@Nonnull @RequestBody Activity activity) {
-        Activity newActivity = activityService.creatActivity(activity);
+    public ResponseEntity<ApiResult<Void>> creatActivity(@Nonnull @RequestBody Activity activity) {
+        activityService.creatActivity(activity);
         return ResponseEntity.ok()
-                .body(ClubApiStatus.POST_SUCCESS.response(newActivity));
+                .body(ClubApiStatus.POST_SUCCESS.response());
     }
 
     /**
      * 删除活动
-     * @param ActivityId 活动ID
+     * @param activityId 活动ID
      * @return 响应结果
      */
-    @DeleteMapping()
-    public ResponseEntity<ApiResult<Void>> deleteActivity(@Nonnull @RequestBody Integer ActivityId) {
-        activityService.deleteActivity(ActivityId);
+    @DeleteMapping("/{activityId}")
+    public ResponseEntity<ApiResult<Void>> deleteActivity(@Nonnull @PathVariable Integer activityId) {
+        activityService.deleteActivity(activityId);
         return ResponseEntity.status(ClubApiStatus.DELETE_SUCCESS.getCode())
                 .body(ClubApiStatus.DELETE_SUCCESS.response());
     }
@@ -97,6 +97,11 @@ public class ActivityController {
                 .body(ClubApiStatus.GET_SUCCESS.response(activity));
     }
 
+    /**
+     * 根据社团ID获取活动列表
+     * @param clubId 社团ID
+     * @return 响应结果，包含指定社团ID的活动列表
+     */
     @GetMapping("/club/{clubId}")
     public ResponseEntity<ApiResult<List<Activity>>> getActivitiesByClubId(@PathVariable Integer clubId) {
         final List<Activity> activities = activityService.getActivitiesByClubId(clubId);

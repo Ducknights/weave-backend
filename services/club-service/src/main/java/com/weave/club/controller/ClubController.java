@@ -1,13 +1,10 @@
-/**
- * 社团管理控制器
- * 提供社团的增删改查等基本操作
- */
 package com.weave.club.controller;
 
 import jakarta.annotation.Nonnull;
 import com.weave.model.model.ApiResult;
 import com.weave.model.model.dto.ClubBriefDto;
 import com.weave.club.model.entity.Club;
+import com.weave.club.model.vo.ClubCardPageVo;
 import com.weave.club.model.vo.ClubCardVo;
 import com.weave.club.model.enums.ClubApiStatus;
 import com.weave.club.service.ClubService;
@@ -33,19 +30,8 @@ public class ClubController {
      * @return 创建成功的俱乐部信息
      */
     @PostMapping()
-    public ResponseEntity<ApiResult<Club>> createClub(@Nonnull @RequestBody Club club) {
-        final Club newClub = clubService.createClub(club);
-        return ResponseEntity.status(ClubApiStatus.POST_SUCCESS.getCode())
-                .body(ClubApiStatus.POST_SUCCESS.response(newClub));
-    }
-
-    /**
-     * 加入俱乐部
-     */
-    @PostMapping("/join")
-    public ResponseEntity<ApiResult<Void>> joinClub(@RequestParam Integer clubId) {
-        Long userId = SecurityUtils.getCurrentUserId();
-        clubService.joinClub(clubId, userId);
+    public ResponseEntity<ApiResult<Void>> createClub(@Nonnull @RequestBody Club club) {
+        clubService.createClub(club);
         return ResponseEntity.status(ClubApiStatus.POST_SUCCESS.getCode())
                 .body(ClubApiStatus.POST_SUCCESS.response());
     }
@@ -56,8 +42,8 @@ public class ClubController {
      * @param clubId 俱乐部ID
      * @return 删除成功
      */
-    @DeleteMapping()
-    public ResponseEntity<ApiResult<Void>> deleteClub(@Nonnull @RequestBody Integer clubId) {
+    @DeleteMapping("/{clubId}")
+    public ResponseEntity<ApiResult<Void>> deleteClub(@Nonnull @PathVariable Integer clubId) {
         clubService.deleteClub(clubId);
         return ResponseEntity.status(ClubApiStatus.DELETE_SUCCESS.getCode())
                 .body(ClubApiStatus.DELETE_SUCCESS.response());
@@ -85,15 +71,19 @@ public class ClubController {
     }
 
     /**
-     * 查询所有俱乐部
+     * 游标分页查询俱乐部
      *
-     * @return 所有俱乐部信息
+     * @param cursor 上一次查询返回的最后一条记录的ID，首次查询不传
+     * @param size   每页数量，默认10
+     * @return 俱乐部列表及下一页游标
      */
     @GetMapping("/clubs")
-    public ResponseEntity<ApiResult<List<ClubCardVo>>> getClubs() {
-        final List<ClubCardVo> clubCardVos = clubService.queryClubs();
-        return ResponseEntity.status(ClubApiStatus.GET_SUCCESS.getCode())
-                .body(ClubApiStatus.GET_SUCCESS.response(clubCardVos));
+    public ResponseEntity<ApiResult<ClubCardPageVo>> getClubs(
+            @RequestParam(required = false) Integer cursor,
+            @RequestParam(defaultValue = "10") Integer size) {
+        final ClubCardPageVo page = clubService.queryClubs(cursor, size);
+        return ResponseEntity.ok()
+                .body(ClubApiStatus.GET_SUCCESS.response(page));
     }
 
     /**

@@ -7,10 +7,15 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface ActivityService {
-    Activity creatActivity(Activity activity);
+
+    void creatActivity(Activity activity);
+
     void deleteActivity(Integer ActivityId);
+
     Activity updateActivity(Activity activity);
+
     List<ActivityCardVo> queryActivityByDate(LocalDate startDate, LocalDate endDate);
+
     Activity queryActivityById(Integer activityId);
 
     List<Activity> getActivitiesByClubId(Integer clubId);

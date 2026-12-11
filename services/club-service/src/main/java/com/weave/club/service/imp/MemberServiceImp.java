@@ -14,6 +14,9 @@ public class MemberServiceImp implements MemberService {
 
     private final MemberMapper memberMapper;
 
+    /** 成员列表单页条数 */
+    private static final int MEMBER_PAGE_SIZE = 20;
+
     @Override
     public void createMember(Member member) {
         memberMapper.insert(member);
@@ -40,8 +43,8 @@ public class MemberServiceImp implements MemberService {
     }
 
     @Override
-    public List<Member> getMembersByClubId(Integer clubId) {
-        return memberMapper.getMembersByClubId(clubId);
+    public List<Member> getMembersByClubId(Integer clubId, Integer cursor) {
+        return memberMapper.getMembersByClubId(clubId, cursor, MEMBER_PAGE_SIZE);
     }
 
     @Override
