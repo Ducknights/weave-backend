@@ -93,7 +93,7 @@
         </dependency>
         <dependency>
             <groupId>org.example</groupId>
-            <artifactId>minio-spring-boot-starter</artifactId>
+            <artifactId>file-spring-boot-starter</artifactId>
         </dependency>
         <!-- 测试 -->
         <dependency>
