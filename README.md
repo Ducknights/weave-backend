@@ -91,23 +91,23 @@
 
 本项目使用以下主要技术与框架构建：
 
-| 技术 | 说明 | 版本 |
-| :--- | :--- | :--- |
-| [![Spring Boot][spring-shield]][spring-url] | 基础框架 | 3.3.4 |
+| 技术 | 说明 | 版本       |
+| :--- | :--- |:---------|
+| [![Spring Boot][spring-shield]][spring-url] | 基础框架 | 3.3.4    |
 | [![Spring Cloud][cloud-shield]][cloud-url] | 微服务治理 | 2023.0.3 |
-| [Spring Cloud Alibaba](https://github.com/alibaba/spring-cloud-alibaba) | Nacos 服务发现 | - |
-| [Spring Cloud Gateway](https://spring.io/projects/spring-cloud-gateway) | API 网关 | - |
-| Spring Security + JWT | 认证与鉴权 | - |
-| [MyBatis Plus](https://baomidou.com/) | ORM 框架 | 3.5.15 |
-| [MySQL](https://www.mysql.com/) | 关系型数据库 | 9.1 |
-| [MongoDB](https://www.mongodb.com/) | 评论数据存储 | - |
-| [Elasticsearch](https://www.elastic.co/) | 全文搜索引擎 | 7.x+ |
-| [Redis](https://redis.io/) | 缓存与排行榜 | - |
-| [RabbitMQ](https://www.rabbitmq.com/) | 消息队列 | - |
-| [MinIO](https://min.io/) | 对象存储 | - |
-| [Zipkin](https://zipkin.io/) | 分布式链路追踪 | 可选 |
-| [Druid](https://github.com/alibaba/druid) | 数据库连接池 | - |
-| [Hutool](https://hutool.cn/) | 工具类库 | 5.8 |
+| [Spring Cloud Alibaba](https://github.com/alibaba/spring-cloud-alibaba) | Nacos 服务发现 | -        |
+| [Spring Cloud Gateway](https://spring.io/projects/spring-cloud-gateway) | API 网关 | -        |
+| Spring Security + JWT | 认证与鉴权 | -        |
+| [MyBatis Plus](https://baomidou.com/) | ORM 框架 | 3.5.15   |
+| [MySQL](https://www.mysql.com/) | 关系型数据库 | 9.1      |
+| [MongoDB](https://www.mongodb.com/) | 评论数据存储 | -        |
+| [Elasticsearch](https://www.elastic.co/) | 全文搜索引擎 | 7.x+     |
+| [Redis](https://redis.io/) | 缓存与排行榜 | 8+       |
+| [RabbitMQ](https://www.rabbitmq.com/) | 消息队列 | -        |
+| [MinIO](https://min.io/) | 对象存储 | -        |
+| [Zipkin](https://zipkin.io/) | 分布式链路追踪 | 可选       |
+| [Druid](https://github.com/alibaba/druid) | 数据库连接池 | -        |
+| [Hutool](https://hutool.cn/) | 工具类库 | 5.8      |
 
 <p align="right">(<a href="#readme-top">回到顶部</a>)</p>
 
@@ -124,18 +124,18 @@
 
 在开始之前，请确保已安装并启动以下服务：
 
-| 依赖 | 要求版本 | 说明 |
-| :--- | :--- | :--- |
-| JDK | 22+ | 运行环境 |
-| Maven | 3.9+ | 构建工具 |
-| MySQL | 9.1+ | 关系型数据库 |
-| MongoDB | 最新稳定版 | 评论数据存储 |
-| Elasticsearch | 7.x+ | 全文搜索引擎，需安装 **IK 分词器插件** |
-| Redis | 最新稳定版 | 缓存中间件 |
-| RabbitMQ | 最新稳定版 | 消息队列 |
-| Nacos | 2.x+ | 服务注册与配置中心 |
-| MinIO | 最新稳定版 | 对象存储 |
-| Zipkin | 最新稳定版 | **可选**，分布式链路追踪 |
+| 依赖            | 要求版本  | 说明                      |
+|:--------------|:------|:------------------------|
+| JDK           | 21+   | 运行环境                    |
+| Maven         | 3.9+  | 构建工具                    |
+| MySQL         | 8.x+  | 关系型数据库                  |
+| MongoDB       | 最新稳定版 | 评论数据存储                  |
+| Elasticsearch | 7.x+  | 全文搜索引擎，需安装 **IK 分词器插件** |
+| Redis         | 8.x+  | 缓存中间件                   |
+| RabbitMQ      | 最新稳定版 | 消息队列                    |
+| Nacos         | 2.5.1 | 服务注册与配置中心               |
+| MinIO         | 4.2.2 | 对象存储                    |
+| Zipkin        | 最新稳定版 | **可选**，分布式链路追踪          |
 
 <a id="installation"></a>
 ### 安装步骤
@@ -216,14 +216,15 @@ weave-backend/
 │   └── exception/                    # 网关异常处理（WebFlux）
 │
 ├── infrastructure/                   # 基础设施层
-│   ├── common-model/                 # 公共模型（DTO/VO/常量/OpenAPI 配置）
+│   ├── common-spring-boot-starter/   # 公共模型 + 自动配置（DTO/VO/常量/OpenAPI/JwtUtil/SignatureUtil）
 │   ├── common-util/                  # 公共工具类（雪花 ID/JWT 工具）
 │   ├── exception-spring-boot-starter/# 全局异常处理器
 │   ├── redis-spring-boot-starter/    # Redis 自动配置与工具类（含布隆过滤器）
 │   ├── rabbitmq-spring-boot-starter/ # RabbitMQ 自动配置与工具类
 │   ├── mybatis-plus-spring-boot-starter/ # MyBatis Plus 分页插件
 │   ├── security-spring-boot-starter/ # 微服务间请求头认证过滤器
-│   └── minio-spring-boot-starter/    # MinIO 文件上传/下载/预签名 URL
+│   ├── minio-spring-boot-starter/    # MinIO 客户端自动配置（put/get/stat/预签名）
+│   └── file-spring-boot-starter/     # 通用文件上传/下载/删除/预签名 URL（不含压缩策略）
 │
 └── services/                         # 业务服务层
     ├── auth-service/                 # 认证服务
@@ -261,23 +262,24 @@ weave-backend/
 
 | 模块 | 说明 |
 | :--- | :--- |
-| common-model | 跨服务共享的 DTO、VO、ApiStatus 接口、OpenAPI 配置、枚举、MongoDB/ES 实体、MQ 常量 |
+| common-spring-boot-starter | 跨服务共享的 DTO、VO、ApiStatus 接口、OpenAPI 配置、枚举、MongoDB/ES 实体、MQ 常量；并通过自动配置按需注册 JwtUtil / SignatureUtil |
 | common-util | 通用工具类（雪花 ID 生成器、JWT 工具类） |
 | exception-spring-boot-starter | 全局异常处理器，提供 `AbstractBusinessException` + `GlobalExceptionHandler` |
 | redis-spring-boot-starter | Redis 自动配置，封装布隆过滤器、Set/ZSet 操作工具类 |
 | rabbitmq-spring-boot-starter | RabbitMQ 自动配置与工具类 |
 | mybatis-plus-spring-boot-starter | MyBatis Plus 分页插件自动配置 |
 | security-spring-boot-starter | 微服务间请求头认证过滤器，Feign 调用自动透传用户信息 |
-| minio-spring-boot-starter | MinIO 文件上传/下载/预签名 URL 自动配置 |
+| minio-spring-boot-starter | MinIO 客户端自动配置，只暴露 `MinioClient` / `MinioUtil`（put/get/stat/预签名） |
+| file-spring-boot-starter | 通用文件业务门面：上传字节/流、下载、删除、预签名 URL；不含图片压缩或业务策略，不依赖 Redis/Web |
 
 ### 业务服务层 (Services)
 
 | 服务 | 核心功能 |
 | :--- | :--- |
 | **auth-service** | 账号密码登录、发送注册验证码、验证码校验并注册、退出登录、刷新 Token |
-| **user-service** | 用户信息 CRUD、批量查询（Feign 调用）、关注/取消关注、拉黑/解除拉黑、禁言管理、头像上传（MinIO） |
-| **post-service** | 帖子发布/删除/分页查询、热门/推荐帖子获取、点赞/收藏/浏览行为记录、文件上传与预签名 URL、通过 RabbitMQ 发布行为消息；采用 CQRS 模式分离读写 |
-| **draft-service** | 草稿保存、提交审核状态机 |
+| **user-service** | 用户信息 CRUD、批量查询（Feign 调用）、关注/取消关注、拉黑/解除拉黑、禁言管理、头像压缩上传（user-service 压缩 + file starter 存储） |
+| **post-service** | 帖子发布/删除/分页查询、热门/推荐帖子获取、点赞/收藏/浏览行为记录、文件预签名 URL、通过 RabbitMQ 发布行为消息；采用 CQRS 模式分离读写 |
+| **draft-service** | 草稿保存、资源直传（预签名 + 保存校验 + 孤儿清理）、提交审核状态机 |
 | **comment-service** | 基于 MongoDB 存储评论数据、发表/回复评论（树形结构）、分页查询/排序/点赞、评论隐藏/删除 |
 | **club-service** | 社团创建/删除/查询、社团成员管理（加入/退出）、社团活动 CRUD |
 | **search-service** | Elasticsearch 全文搜索、IK 中文分词器、监听 RabbitMQ 同步帖子数据到 ES、搜索结果与帖子详情聚合返回 |
@@ -307,7 +309,7 @@ weave-backend/
 
 **设计说明：**
 
-* `common-model` 模块提供 `ApiStatus` 接口，各服务实现各自的 `*ApiStatus` 枚举定义业务状态码
+* `common-spring-boot-starter` 模块提供 `ApiStatus` 接口，各服务实现各自的 `*ApiStatus` 枚举定义业务状态码；同时提供自动配置，按需注册 `JwtUtil`（需配置 `jwt.secret`）与 `SignatureUtil`（需配置 `weave.internal.secret`）
 * `exception-spring-boot-starter` 提供 `AbstractBusinessException` 基类和统一的 `GlobalExceptionHandler`，自动将业务异常转换为上述 JSON 响应
 * HTTP 状态码与业务状态码分离：HTTP 200 表示请求到达，业务 `code` 字段表示具体执行结果
 
