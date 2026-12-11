@@ -117,7 +117,11 @@
         </dependency>
         <dependency>
             <groupId>org.example</groupId>
-            <artifactId>minio-spring-boot-starter</artifactId>
+            <artifactId>file-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
         </dependency>
         <!-- 测试 -->
         <dependency>

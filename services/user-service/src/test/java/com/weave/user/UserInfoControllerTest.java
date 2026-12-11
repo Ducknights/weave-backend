@@ -1,4 +1,4 @@
-package org.example;
+package com.weave.user;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +11,8 @@ class UserInfoControllerTest {
 
     @Test
     void contextLoads() {
-        int a =10;
-        a = change(a);
-        System.out.println(a);
+        int a = 10;
+        long b = 20L;
+        System.out.println(a < b);
     }
 }

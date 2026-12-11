@@ -1,41 +1,37 @@
 package com.weave.user.consumer;
 
+import com.weave.redis.util.RedisUtil;
+import com.weave.user.model.constant.CacheSpec;
 import com.weave.user.model.dto.ActionDto;
+import com.weave.user.model.eunms.ActionType;
+import lombok.AllArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import com.weave.redis.constant.CacheKey;
 import com.weave.rabbitmq.constant.MQueue;
 import com.weave.model.constant.PostOperation;
-import com.weave.model.model.PostActionMessage;
-import com.weave.user.model.eunms.ActionEnum;
+import com.weave.model.model.dto.PostActionMessageDto;
 import com.weave.user.service.ActionService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.Set;
 
 @Component
+@AllArgsConstructor
 @Log4j2
 public class PostActionMessageConsumer {
 
     private final ActionService actionService;
-    private final RedisTemplate<String, Object> redisTemplate;
 
-    public PostActionMessageConsumer(ActionService actionService,
-                                     RedisTemplate<String, Object> redisTemplate) {
-        this.actionService = actionService;
-        this.redisTemplate = redisTemplate;
-    }
-
-    /** 操作类型 → ActionEnum + 缓存Key 联合映射 */
-    private static final Map<String, ActionEnum> ACTION_TYPE_MAP = Map.of(
-            PostOperation.LIKE, ActionEnum.LIKE,
-            PostOperation.COLLECT, ActionEnum.COLLECT,
-            PostOperation.VIEW, ActionEnum.VIEW,
-            PostOperation.UNLIKE, ActionEnum.LIKE,
-            PostOperation.UNCOLLECT, ActionEnum.COLLECT,
-            PostOperation.DELETE_VIEW, ActionEnum.VIEW
+    /** 操作类型 → ActionType + 缓存Key 联合映射 */
+    private static final Map<String, ActionType> ACTION_TYPE_MAP = Map.of(
+            PostOperation.LIKE, ActionType.LIKE,
+            PostOperation.COLLECT, ActionType.COLLECT,
+            PostOperation.VIEW, ActionType.VIEW,
+            PostOperation.UNLIKE, ActionType.LIKE,
+            PostOperation.UNCOLLECT, ActionType.COLLECT,
+            PostOperation.DELETE_VIEW, ActionType.VIEW
     );
 
     /** 需要执行删除的操作 */
@@ -47,46 +43,28 @@ public class PostActionMessageConsumer {
 
     /** 监听帖子操作队列 */
     @RabbitListener(queues = MQueue.POST_ACTION_QUEUE_3)
-    public void handlePostAction(PostActionMessage message) {
-        log.info("接收到消息: {}", message);
+    public void handlePostAction(PostActionMessageDto message) {
+        log.info("收到消息: {}", message);
         String action = message.getAction();
-        ActionEnum type = ACTION_TYPE_MAP.get(action);
+        ActionType type = ACTION_TYPE_MAP.get(action);
 
         if (type == null) {
             log.warn("未知的操作类型: {}", action);
             return;
         }
-
+        // 构建记录
         ActionDto actionDto = ActionDto.builder()
                 .userId(message.getUserId())
                 .targetId(message.getPostId())
                 .type(type)
                 .build();
-
-        String cacheKey = buildCacheKey(type, actionDto);
-
-        if (!DELETE_ACTIONS.contains(action)) {
-            actionService.addRecord(actionDto);
-            try {
-                redisTemplate.opsForSet().add(cacheKey, actionDto.targetId());
-            } catch (Exception e) {
-                log.error("缓存用户操作失败，用户ID: {}, 目标ID: {}，操作类型: {}", actionDto.userId(), actionDto.targetId(), actionDto.type(), e);
-            }
-        } else {
+        // 如果是删除操作
+        if (DELETE_ACTIONS.contains(action)) {
             actionService.deleteRecord(actionDto);
-            try {
-                redisTemplate.opsForSet().remove(cacheKey, actionDto.targetId());
-            } catch (Exception e) {
-                log.error("缓存用户操作失败，用户ID: {}, 目标ID: {}，操作类型: {}", actionDto.userId(), actionDto.targetId(), actionDto.type(), e);
-            }
         }
-    }
-
-    private String buildCacheKey(ActionEnum type, ActionDto dto) {
-        return switch (type) {
-            case LIKE -> CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, dto.userId());
-            case COLLECT -> CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, dto.userId());
-            case VIEW -> CacheKey.buildCacheKey(CacheKey.USER_VIEWED_POSTS, dto.userId());
-        };
+        // 否则执行添加操作
+        else {
+            actionService.addRecord(actionDto);
+        }
     }
 }

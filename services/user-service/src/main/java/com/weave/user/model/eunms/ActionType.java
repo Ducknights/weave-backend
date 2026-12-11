@@ -9,7 +9,7 @@ import lombok.Getter;
  */
 
 @Getter
-public enum ActionEnum {
+public enum ActionType {
     LIKE(1,"点赞"),
     COLLECT(2,"收藏"),
     VIEW(3,"浏览");
@@ -19,7 +19,7 @@ public enum ActionEnum {
     @JsonValue
     private final String desc;
 
-    ActionEnum(int code, String desc) {
+    ActionType(int code, String desc) {
         this.code = code;
         this.desc = desc;
     }

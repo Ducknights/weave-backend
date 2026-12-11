@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.OrderBy;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.weave.user.model.eunms.RelationEnum;
+import com.weave.user.model.eunms.RelationType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -24,7 +24,7 @@ public class UserRelations {
     private Long id;
     private Long userId;
     private Long targetId;
-    private RelationEnum type;
+    private RelationType type;
     @OrderBy()
     private LocalDateTime createdTime;
 }
