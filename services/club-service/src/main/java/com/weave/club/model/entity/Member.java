@@ -19,13 +19,7 @@ public class Member {
     @TableId(type = IdType.AUTO)
     private Integer id;
     private Integer userId;
-    // 用户名称（用于查询结果映射）
-    @TableField(exist = false)
-    private String userName;
     private Integer clubId;
-    // 社团名称（用于查询结果映射）
-    @TableField(exist = false)
-    private String clubName;
     private ClubRole role;
     private MemberStatus status;
     private LocalDateTime createdAt;

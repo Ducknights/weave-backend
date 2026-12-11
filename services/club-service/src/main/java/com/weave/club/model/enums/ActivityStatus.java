@@ -3,8 +3,10 @@ package com.weave.club.model.enums;
 import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.fasterxml.jackson.annotation.JsonValue;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 @Getter
+@RequiredArgsConstructor
 public enum ActivityStatus {
     PENDING(1, "审核中"),
     UPCOMING(2, "即将开始"),
@@ -15,9 +17,4 @@ public enum ActivityStatus {
     private final int code;
     @JsonValue
     private final String desc;
-
-    ActivityStatus(int code, String desc) {
-        this.code = code;
-        this.desc = desc;
-    }
 }

@@ -15,9 +15,6 @@ public class Activity {
     @TableId(type = IdType.AUTO)
     private Integer id;
     private Integer clubId;
-    // 社团名称（用于查询结果映射）
-    @TableField(exist = false)
-    private String clubName;
     private String title;
     private LocalDate date;
     private LocalTime startTime;

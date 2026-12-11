@@ -15,9 +15,8 @@ import java.time.LocalTime;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class ActivityCardVo implements Serializable {
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ActivityCardVo {
+    // 活动ID
     private Integer id;
     // 活动标题
     private String title;

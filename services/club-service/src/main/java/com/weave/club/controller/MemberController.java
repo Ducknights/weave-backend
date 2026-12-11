@@ -1,7 +1,3 @@
-/**
- * 成员管理控制器
- * 提供社团成员的增删改查等基本操作
- */
 package com.weave.club.controller;
 
 import jakarta.annotation.Nonnull;
@@ -16,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/club/{clubId}/members")
+@RequestMapping("/api/member")
 @RequiredArgsConstructor
 public class MemberController {
 
@@ -27,8 +23,8 @@ public class MemberController {
      * @param memberId 成员ID
      * @return 响应结果
      */
-    @DeleteMapping()
-    public ResponseEntity<ApiResult<Void>> deleteMember(@Nonnull @RequestBody Integer memberId) {
+    @DeleteMapping("/{memberId}")
+    public ResponseEntity<ApiResult<Void>> deleteMember(@Nonnull @PathVariable Integer memberId) {
         memberService.deleteMember(memberId);
         return ResponseEntity.status(ClubApiStatus.DELETE_SUCCESS.getCode())
                 .body(ClubApiStatus.DELETE_SUCCESS.response());
@@ -52,8 +48,10 @@ public class MemberController {
      * @return 响应结果，包含指定社团的所有成员列表
      */
     @GetMapping
-    public ResponseEntity<ApiResult<List<Member>>> getMembersByClubId(@PathVariable Integer clubId) {
-        final List<Member> members = memberService.getMembersByClubId(clubId);
+    public ResponseEntity<ApiResult<List<Member>>> getMembersByClubId(
+            @PathVariable Integer clubId,
+            @RequestParam Integer cursor) {
+        final List<Member> members = memberService.getMembersByClubId(clubId, cursor);
         return ResponseEntity.status(ClubApiStatus.GET_SUCCESS.getCode())
                 .body(ClubApiStatus.GET_SUCCESS.response(members));
     }
