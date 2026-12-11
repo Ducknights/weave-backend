@@ -7,8 +7,10 @@ import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Log4j2
 @Component
@@ -16,17 +18,21 @@ public class UserFeignClientFallbackFactory implements FallbackFactory<UserFeign
 
     @Override
     public UserFeignClient create(Throwable cause) {
-        log.error("UserFeignClient 熔断: {}", cause.getMessage());
+        log.error("UserFeignClient 触发熔断: {}", cause.getMessage());
         return new UserFeignClient() {
             @Override
             public Map<Long, UserBriefDto> getUserBriefInfosByIds(Set<Long> ids) {
-                log.warn("UserFeignClient.getUserBriefInfosByIds 降级: ids.size={}", ids != null ? ids.size() : 0);
-                return Collections.emptyMap();
+                log.warn("UserFeignClient.getUserBriefInfosByIds 触发降级: ids.size={}", ids != null ? ids.size() : 0);
+                if (ids == null || ids.isEmpty()) {
+                    return Collections.emptyMap();
+                }
+                return ids.stream()
+                        .collect(Collectors.toMap(id -> id, UserBriefDto::buildEmpty));
             }
 
             @Override
             public Set<Long> getMutedAndBlockedTargetIds() {
-                log.warn("UserFeignClient.getMutedAndBlockedTargetIds 降级");
+                log.warn("UserFeignClient.getMutedAndBlockedTargetIds 触发降级");
                 return Collections.emptySet();
             }
         };

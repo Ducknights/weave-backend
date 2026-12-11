@@ -3,6 +3,7 @@ package com.weave.comment.model.entity;
 import lombok.Builder;
 import lombok.Data;
 import lombok.Builder.Default;
+import lombok.experimental.FieldNameConstants;
 import org.bson.types.ObjectId;
 import com.weave.comment.exception.BusinessException;
 import com.weave.comment.model.enums.CommentApiStatus;
@@ -18,6 +19,7 @@ import java.time.LocalDateTime;
  */
 @Builder
 @Data
+@FieldNameConstants
 @Document(collection = "comments")
 @CompoundIndexes({
         @CompoundIndex(

@@ -1,7 +1,7 @@
 package com.weave.comment.controller;
 
 import com.weave.comment.model.dto.CommentCommand;
-import com.weave.comment.model.dto.CommentVosDto;
+import com.weave.comment.model.dto.CommentPageVo;
 import com.weave.comment.model.enums.CommentApiStatus;
 import com.weave.comment.service.CommentService;
 import com.weave.model.model.ApiResult;
@@ -29,6 +29,7 @@ public class CommentController {
      * POST /api/comments
      */
     @PostMapping
+    @PreAuthorize("hasAnyRole('USER','ADMIN','OFFICER')")
     public ResponseEntity<ApiResult<Void>> addComment(@RequestBody CommentCommand command) {
         commentService.addComment(command);
         return ResponseEntity.status(201)
@@ -55,14 +56,14 @@ public class CommentController {
      * GET /api/comments/post/{postId}/hot
      */
     @GetMapping("/post/{postId}/hot")
-    public ResponseEntity<ApiResult<CommentVosDto>> getCommentsByResourceByHot(
+    public ResponseEntity<ApiResult<CommentPageVo>> getCommentsByResourceByHot(
             @PathVariable Long postId,
             @RequestParam(required = false) Integer cursorLikeCount,
             @RequestParam(required = false) String cursorId,
             @RequestParam(defaultValue = "20") int limit) {
         log.info("获取资源评论(按热度): resourceId={}, cursorLikeCount={}, cursorId={}, limit={}",
                  postId, cursorLikeCount, cursorId, limit);
-        CommentVosDto dto = commentService.getRootCommentsByPostByHot(postId, cursorLikeCount, cursorId, limit);
+        CommentPageVo dto = commentService.getRootCommentsByPostByHot(postId, cursorLikeCount, cursorId, limit);
         return ResponseEntity.ok().body(CommentApiStatus.GET_SUCCESS.response(dto));
     }
 
@@ -71,12 +72,12 @@ public class CommentController {
      * GET /api/comments/replies/{commentId}
      */
     @GetMapping("/replies/{commentId}")
-    public ResponseEntity<ApiResult<CommentVosDto>> getReplies(
+    public ResponseEntity<ApiResult<CommentPageVo>> getReplies(
             @PathVariable String commentId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int limit) {
         log.info("获取评论回复: commentId={}, page={}, limit={}", commentId, page, limit);
-        CommentVosDto dto = commentService.getReplies(commentId, page, limit);
+        CommentPageVo dto = commentService.getReplies(commentId, page, limit);
         return ResponseEntity.ok().body(CommentApiStatus.GET_SUCCESS.response(dto));
     }
 
@@ -85,6 +86,7 @@ public class CommentController {
      * POST /api/comment/{commentId}/like
      */
     @PostMapping("/{commentId}/like")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','OFFICER')")
     public ResponseEntity<ApiResult<Void>> likeComment(@PathVariable String commentId) {
         Long userId = SecurityUtils.getCurrentUserId();
         log.info("点赞评论: commentId={}, userId={}", commentId, userId);
@@ -97,6 +99,7 @@ public class CommentController {
      * DELETE /api/comment/{commentId}/like
      */
     @DeleteMapping("/{commentId}/like")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','OFFICER')")
     public ResponseEntity<ApiResult<Void>> unlikeComment(@PathVariable String commentId) {
         Long userId = SecurityUtils.getCurrentUserId();
         log.info("取消点赞评论: commentId={}, userId={}", commentId, userId);
