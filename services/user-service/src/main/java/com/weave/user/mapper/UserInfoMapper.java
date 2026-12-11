@@ -1,6 +1,7 @@
 package com.weave.user.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.weave.model.model.dto.UserBriefDto;
 import com.weave.user.model.vo.UserInfoVo;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -21,4 +22,10 @@ public interface UserInfoMapper extends BaseMapper<UserInfo> {
             "FROM user_info u " +
             "WHERE u.id = #{id}")
     UserInfoVo selectUserInfoById(Long id);
+
+    @Select("SELECT " +
+            "id, name, avatar " +
+            "FROM user_info " +
+            "WHERE id = #{id}")
+    UserBriefDto selectUserBriefDtoById(Long id);
 }

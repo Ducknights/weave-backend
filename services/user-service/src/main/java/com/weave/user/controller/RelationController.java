@@ -1,9 +1,10 @@
 package com.weave.user.controller;
 
 import com.weave.model.model.ApiResult;
+import com.weave.model.model.dto.CursorPageDto;
+import com.weave.model.model.dto.UserBriefDto;
 import com.weave.user.exception.BusinessException;
 import com.weave.user.model.dto.RelationDto;
-import com.weave.user.model.dto.RelationRecordsPageDto;
 import com.weave.user.model.eunms.RelationType;
 import com.weave.user.model.eunms.UserApiStatus;
 import com.weave.user.service.RelationService;
@@ -48,13 +49,12 @@ public class RelationController {
      * 获取用户的关注列表
      */
     @GetMapping("/{userId}/follow")
-    public ResponseEntity<ApiResult<RelationRecordsPageDto>> getFollowers(
+    public ResponseEntity<ApiResult<CursorPageDto<UserBriefDto, String>>> getFollowers(
             @PathVariable Long userId,
             @RequestParam(defaultValue = "0") Long cursorId,
             @RequestParam(defaultValue = "20") Integer limit) {
-        Long currentUserId = SecurityUtils.getCurrentUserId();
         RelationDto dto = new RelationDto(userId, null, RelationType.FOLLOW);
-        RelationRecordsPageDto result = relationService.getUserBriefByRelation(dto, cursorId, limit);
+        CursorPageDto<UserBriefDto, String> result = relationService.getUserBriefByRelation(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(result));
     }
 
@@ -80,12 +80,16 @@ public class RelationController {
      * 获取屏蔽列表
      */
     @GetMapping("/{userId}/mute")
-    public ResponseEntity<ApiResult<RelationRecordsPageDto>> getMutedUsers(
+    public ResponseEntity<ApiResult<CursorPageDto<UserBriefDto, String>>> getMutedUsers(
+            @PathVariable Long userId,
             @RequestParam(defaultValue = "0") Long cursorId,
             @RequestParam(defaultValue = "20") Integer limit) {
-        Long userId = SecurityUtils.getCurrentUserId();
-        RelationDto dto = new RelationDto(userId, null, RelationType.MUTE);
-        RelationRecordsPageDto result = relationService.getUserBriefByRelation(dto, cursorId, limit);
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (!Objects.equals(userId, currentUserId)) {
+            throw new BusinessException(UserApiStatus.NOT_OWNER);
+        }
+        RelationDto dto = new RelationDto(currentUserId, null, RelationType.MUTE);
+        CursorPageDto<UserBriefDto, String> result = relationService.getUserBriefByRelation(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(result));
     }
 
@@ -111,7 +115,7 @@ public class RelationController {
      * 获取拉黑列表
      */
     @GetMapping("/{userId}/block")
-    public ResponseEntity<ApiResult<RelationRecordsPageDto>> getBlockedUsers(
+    public ResponseEntity<ApiResult<CursorPageDto<UserBriefDto, String>>> getBlockedUsers(
             @PathVariable Long userId,
             @RequestParam(defaultValue = "0") Long cursorId,
             @RequestParam(defaultValue = "20") Integer limit) {
@@ -120,7 +124,7 @@ public class RelationController {
             throw new BusinessException(UserApiStatus.NOT_OWNER);
         }
         RelationDto dto = new RelationDto(currentUserId, null, RelationType.BLOCK);
-        RelationRecordsPageDto result = relationService.getUserBriefByRelation(dto, cursorId, limit);
+        CursorPageDto<UserBriefDto, String> result = relationService.getUserBriefByRelation(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(result));
     }
 

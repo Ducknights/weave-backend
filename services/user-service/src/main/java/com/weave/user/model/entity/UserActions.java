@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.OrderBy;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.weave.user.model.eunms.ActionEnum;
+import com.weave.user.model.eunms.ActionType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -25,7 +25,7 @@ public class UserActions {
     private Long id;
     private Long userId;
     private Long targetId;
-    private ActionEnum type;
+    private ActionType type;
     @OrderBy()
     private LocalDateTime createdTime;
 }

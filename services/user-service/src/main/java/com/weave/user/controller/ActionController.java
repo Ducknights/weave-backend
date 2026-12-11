@@ -1,7 +1,8 @@
 package com.weave.user.controller;
 
 import com.weave.user.model.dto.ActionDto;
-import com.weave.user.model.dto.ActionRecordsPageDto;
+import com.weave.model.model.dto.CursorPageDto;
+import com.weave.model.model.dto.PostDetailVo;
 import lombok.RequiredArgsConstructor;
 import com.weave.model.model.ApiResult;
 import com.weave.user.model.eunms.UserApiStatus;
@@ -21,55 +22,47 @@ import static com.weave.user.model.eunms.ActionType.VIEW;
 @RestController
 @RequestMapping("/api/user")
 @RequiredArgsConstructor
-public class UserActionController {
+public class ActionController {
 
     private final ActionService actionService;
 
     /**
      * 获取用户收藏的帖子列表
-      * GET /api/user/action/{userId}/collect
      */
     @GetMapping("/{userId}/collect")
-    public ResponseEntity<ApiResult<ActionRecordsPageDto>> getUserCollectedPosts(
+    public ResponseEntity<ApiResult<CursorPageDto<PostDetailVo, String>>> getUserCollectedPosts(
             @PathVariable Long userId,
             @RequestParam Long cursorId,
             @RequestParam Integer limit) {
         ActionDto dto = new ActionDto(userId, null, COLLECT);
-        ActionRecordsPageDto pageDto = actionService.getRecord(dto, cursorId, limit);
+        CursorPageDto<PostDetailVo, String> pageDto = actionService.getRecord(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(pageDto));
     }
 
     /**
      * 获取用户点赞的帖子列表
-      * GET /api/user/action/{userId}/like
      */
     @GetMapping("/{userId}/like")
-    public ResponseEntity<ApiResult<ActionRecordsPageDto>> getUserLikedPosts(
+    public ResponseEntity<ApiResult<CursorPageDto<PostDetailVo, String>>> getUserLikedPosts(
             @PathVariable Long userId,
             @RequestParam Long cursorId,
             @RequestParam Integer limit) {
         ActionDto dto = new ActionDto(userId, null, LIKE);
-        ActionRecordsPageDto pageDto = actionService.getRecord(dto, cursorId, limit);
+        CursorPageDto<PostDetailVo, String> pageDto = actionService.getRecord(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(pageDto));
     }
 
     /**
      * 获取用户浏览历史记录
-      * GET /api/user/action/{userId}/history
      * 仅允许查看自己的历史记录
      */
     @GetMapping("/history")
-    public ResponseEntity<ApiResult<ActionRecordsPageDto>> getUserHistory(
+    public ResponseEntity<ApiResult<CursorPageDto<PostDetailVo, String>>> getUserHistory(
             @RequestParam Long cursorId,
             @RequestParam Integer limit) {
         Long currentUserId = SecurityUtils.getCurrentUserId();
         ActionDto dto = new ActionDto(currentUserId, null, VIEW);
-        ActionRecordsPageDto pageDto = actionService.getRecord(dto, cursorId, limit);
+        CursorPageDto<PostDetailVo, String> pageDto = actionService.getRecord(dto, cursorId, limit);
         return ResponseEntity.ok().body(UserApiStatus.SUCCESS.response(pageDto));
-    }
-
-    @GetMapping("/{userId}/loadCache")
-    public void loadCache(@PathVariable Long userId) {
-        actionService.cacheUserAction(userId);
     }
 }

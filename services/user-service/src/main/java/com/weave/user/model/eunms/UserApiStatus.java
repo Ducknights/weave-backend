@@ -48,6 +48,8 @@ public enum UserApiStatus implements ApiStatus {
     MOTTO_TOO_LONG(400, "个性签名不能超过100个字符"),
     ADDRESS_TOO_LONG(400, "地址不能超过50个字符"),
     AVATAR_FORMAT_ERROR(400, "头像格式错误，仅支持 JPG、PNG、GIF"),
+    AVATAR_SIZE_TOO_LARGE(400, "头像文件超出大小限制"),
+    FILE_EMPTY(400, "文件为空"),
     GENDER_INVALID(400, "性别参数无效"),
 
     // 认证授权错误 (401/403)
@@ -76,6 +78,7 @@ public enum UserApiStatus implements ApiStatus {
     EMAIL_NOT_FOUND(404, "邮箱不存在"),
     PHONE_NOT_FOUND(404, "手机号不存在"),
     USER_INFO_NOT_FOUND(404, "用户信息不存在"),
+    AVATAR_NOT_UPLOADED(404, "头像尚未上传完成"),
     RELATION_NOT_FOUND(404, "关系不存在"),
 
     // 资源冲突 (409)
@@ -101,6 +104,7 @@ public enum UserApiStatus implements ApiStatus {
 
     // 服务器错误 (5xx)
     SYSTEM_ERROR(500, "系统错误"),
+    AVATAR_UPLOAD_DISABLED(503, "头像直传功能未启用"),
     CREATE_USER_FAILED(500, "创建用户失败"),
     UPDATE_USER_FAILED(500, "更新用户失败"),
     DELETE_USER_FAILED(500, "删除用户失败"),
