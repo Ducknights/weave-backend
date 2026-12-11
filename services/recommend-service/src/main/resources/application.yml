@@ -3,6 +3,11 @@ spring:
     active: dev
   application:
     name: recommend-service
+  # 热门榜刷新与相似度计算用不同线程，避免凌晨的相似度任务阻塞榜单刷新
+  task:
+    scheduling:
+      pool:
+        size: 2
   cloud:
     nacos:
       server-addr: ${NACOS_SERVER_ADDR}
@@ -35,14 +40,32 @@ spring:
     publisher-returns: true # 发送返回
     template:
       mandatory: true # 消息路由失败时返回给生产者
-    listener:
-      simple:
-        acknowledge-mode: manual # 手动确认
-        retry:
-          enabled: true # 开启重试
-          max-attempts: 3 # 最大重试次数
+    # 行为消费者的手动 ACK 由 RabbitListenerConfig 单独声明的容器工厂负责
+    # （starter 中共享的工厂是 AUTO 模式，不会读取 spring.rabbitmq.listener.simple.*）
 server:
   port: 4800
+
+# 推荐服务可调参数（绑定到 RecommendProperties）
+recommend:
+  hot:
+    # 时间窗口阶梯（天），依次尝试直到命中数据；最后一个之后回退到全量历史
+    window-days: [7, 30, 90]
+    # 榜单缓存条数与有效期，刷新间隔需小于有效期
+    top-n: 500
+    cache-ttl: 120s
+    # 单次请求允许的最大条数
+    max-limit: 200
+    # 榜单刷新间隔（毫秒）
+    refresh-interval-ms: 60000
+  cf:
+    # 用户最近交互帖子数量
+    recent-post-limit: 5
+    # 每篇帖子保留的相似帖子数量
+    top-similar-posts: 20
+    # 相似度计算窗口（天）
+    days-to-consider: 30
+    # 相似帖子缓存有效期
+    similar-ttl: 3d
 
 mybatis-plus:
   configuration:

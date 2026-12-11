@@ -1,17 +1,18 @@
 package com.weave.recommend.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.weave.recommend.config.RecommendProperties;
 import com.weave.recommend.mapper.UserActionMapper;
 import com.weave.recommend.model.dto.PostCoOccurrenceDto;
 import com.weave.recommend.model.dto.PostTotalWeightDto;
 import com.weave.recommend.model.dto.PostWeightDto;
+import com.weave.recommend.model.dto.SimilarPostDto;
 import com.weave.recommend.service.RecommendService;
+import com.weave.redis.constant.CacheKey;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.redis.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import com.weave.redis.constant.CacheKey;
-import com.weave.recommend.model.dto.SimilarPostDto;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -30,19 +31,11 @@ import java.util.stream.Collectors;
 public class RecommendServiceImpl implements RecommendService {
 
     private final UserActionMapper userActionMapper;
-
-    private final RedisTemplate<String, Object> redisTemplate;
-
     private final RedisUtil redisUtil;
+    private final RecommendProperties properties;
 
-    /** Redis中存储帖子相似度的key前缀 */
-    private static final String SIMILAR_POST_KEY = "similar:post";
-    /** 获取用户最近交互记录的数量 */
-    private static final int RECENT_POST_LIMIT = 5;
-    /** 每篇帖子保留的最相似帖子数量 */
-    private static final int TOP_SIMILAR_POSTS = 20;
-    /** 计算相似度时考虑的天数（近30天） */
-    private static final int DAYS_TO_CONSIDER = 30;
+    /** 热门榜缓存回源锁：缓存未命中时只放一个请求打库，其余请求等结果 */
+    private final Object hotCacheLock = new Object();
 
     /**
      * 为用户生成个性化推荐（加权版）
@@ -52,7 +45,8 @@ public class RecommendServiceImpl implements RecommendService {
      */
     @Override
     public List<Long> recommend(Long userId, int limit) {
-        // 0. 参数校验
+        // 0. 参数校验：limit 收敛到 [1, MAX_LIMIT]，避免大 limit 直接压到数据库
+        limit = clampLimit(limit);
         if (userId == null) {
             return getHotPostIds(limit);
         }
@@ -110,7 +104,7 @@ public class RecommendServiceImpl implements RecommendService {
     @Override
     public void computePostSimilarity() {
         log.info("开始计算帖子相似度（加权）...");
-        LocalDateTime since = LocalDateTime.now().minusDays(DAYS_TO_CONSIDER);
+        LocalDateTime since = LocalDateTime.now().minusDays(properties.getCf().getDaysToConsider());
 
         // 1. 获取帖子共现对及其权重（SQL自连接）
         List<PostCoOccurrenceDto> coOccurrencePairs = userActionMapper.selectPostCoOccurrencePairs(since);
@@ -153,7 +147,7 @@ public class RecommendServiceImpl implements RecommendService {
             // 按相似度降序排序，保留Top N
             similarPosts.sort((a, b) -> Double.compare(b.getScore(), a.getScore()));
             List<SimilarPostDto> topSimilar = similarPosts.stream()
-                    .limit(TOP_SIMILAR_POSTS)
+                    .limit(properties.getCf().getTopSimilarPosts())
                     .collect(Collectors.toList());
 
             // 保存到Redis
@@ -167,7 +161,7 @@ public class RecommendServiceImpl implements RecommendService {
      * 从Redis中获取帖子的相似帖子列表
      */
     private List<SimilarPostDto> getSimilarPostsFromRedis(Long postId) {
-        String key = CacheKey.buildCacheKey(SIMILAR_POST_KEY, postId);
+        String key = CacheKeyUtil.buildCacheKey(CacheKey.SIMILAR_POST_KEY, postId);
         List<SimilarPostDto> data = redisUtil.get(key, new TypeReference<>() {});
         if (data != null) {
             return data;
@@ -179,26 +173,114 @@ public class RecommendServiceImpl implements RecommendService {
      * 将帖子相似度列表保存到Redis
      */
     private void saveSimilarPostsToRedis(Long postId, List<SimilarPostDto> similarPosts) {
-        String key = CacheKey.buildCacheKey(SIMILAR_POST_KEY, postId);
-        redisUtil.set(key, similarPosts);
+        String key = CacheKeyUtil.buildCacheKey(CacheKey.SIMILAR_POST_KEY, postId);
+        redisUtil.set(key, similarPosts, properties.getCf().getSimilarTtl(), false);
     }
 
     /**
-     * 获取热门帖子ID列表（冷启动 fallback，按热度权重）
+     * 刷新热门榜单缓存（定时任务调用）
+     * 计算成功才覆盖缓存，数据为空时保留旧榜单，避免整点刷新出现空窗
+     */
+    @Override
+    public void refreshHotPosts() {
+        List<Long> hotPostIds = computeHotPostIds(properties.getHot().getTopN());
+        if (hotPostIds.isEmpty()) {
+            log.warn("行为数据为空，跳过本次热门榜单刷新，保留旧缓存");
+            return;
+        }
+        writeHotCache(hotPostIds);
+        log.info("热门榜单刷新完成，共 {} 条", hotPostIds.size());
+    }
+
+    /**
+     * 获取热门帖子ID列表（冷启动 fallback）
+     * 优先读缓存，未命中时回源计算并回填，Redis 不可用时退化为直查数据库
      */
     private List<Long> getHotPostIds(int limit) {
-        LocalDateTime since = LocalDateTime.now().minusDays(7);
-        List<PostWeightDto> hotPosts = userActionMapper.selectHotPosts(since, limit);
-        return hotPosts.stream()
+        List<Long> hotPostIds = loadHotPostIds();
+        if (hotPostIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return new ArrayList<>(hotPostIds.subList(0, Math.min(limit, hotPostIds.size())));
+    }
+
+    private List<Long> loadHotPostIds() {
+        List<Long> cached = readHotCache();
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (hotCacheLock) {
+            // 双重检查：等锁期间可能已被其他请求回填
+            cached = readHotCache();
+            if (cached != null) {
+                return cached;
+            }
+            List<Long> computed = computeHotPostIds(properties.getHot().getTopN());
+            if (!computed.isEmpty()) {
+                writeHotCache(computed);
+            }
+            return computed;
+        }
+    }
+
+    private List<Long> readHotCache() {
+        try {
+            return redisUtil.get(CacheKey.HOT_POST_LIST, new TypeReference<List<Long>>() {});
+        } catch (Exception e) {
+            log.warn("读取热门榜单缓存失败，回源数据库: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private void writeHotCache(List<Long> hotPostIds) {
+        try {
+            redisUtil.set(CacheKey.HOT_POST_LIST, hotPostIds, properties.getHot().getCacheTtl(), false);
+        } catch (Exception e) {
+            log.warn("写入热门榜单缓存失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 计算热门帖子ID列表：按窗口阶梯依次尝试，最后回退到全量历史
+     */
+    private List<Long> computeHotPostIds(int limit) {
+        List<Integer> windowDays = properties.getHot().getWindowDays();
+        for (Integer days : windowDays) {
+            LocalDateTime since = LocalDateTime.now().minusDays(days);
+            List<PostWeightDto> rows = userActionMapper.selectHotPosts(since, limit);
+            if (!rows.isEmpty()) {
+                if (!days.equals(windowDays.get(0))) {
+                    log.info("近 {} 天无行为数据，热门榜单回退到近 {} 天", windowDays.get(0), days);
+                }
+                return toPostIds(rows);
+            }
+        }
+        List<PostWeightDto> allTimeRows = userActionMapper.selectHotPosts(null, limit);
+        if (!allTimeRows.isEmpty()) {
+            log.info("近 {} 天均无行为数据，热门榜单回退到全量历史", windowDays);
+        }
+        return toPostIds(allTimeRows);
+    }
+
+    private List<Long> toPostIds(List<PostWeightDto> rows) {
+        return rows.stream()
                 .map(PostWeightDto::getPostId)
                 .collect(Collectors.toList());
+    }
+
+    private int clampLimit(int limit) {
+        if (limit < 1) {
+            return 1;
+        }
+        return Math.min(limit, properties.getHot().getMaxLimit());
     }
 
     /**
      * 获取用户最近的交互帖子及加权权重
      */
     private Map<Long, Double> getRecentUserInteractions(Long userId) {
-        List<PostWeightDto> rows = userActionMapper.selectRecentUserInteractions(userId, RECENT_POST_LIMIT);
+        List<PostWeightDto> rows = userActionMapper.selectRecentUserInteractions(
+                userId, properties.getCf().getRecentPostLimit());
         Map<Long, Double> result = new HashMap<>();
         for (PostWeightDto row : rows) {
             result.put(row.getPostId(), row.getWeightSum().doubleValue());
