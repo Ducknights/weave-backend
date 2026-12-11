@@ -6,6 +6,7 @@ import com.weave.chat.model.vo.ConversationVo;
 import com.weave.chat.service.MessageService;
 import com.weave.chat.service.ConversationService;
 import com.weave.model.model.ApiResult;
+import com.weave.model.model.dto.CursorPageDto;
 import com.weave.security.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -32,24 +33,15 @@ public class ChatController {
     }
 
     /**
-     * 获取会话未读信息
-     * 清除未读数量
-     */
-    @GetMapping("/conversation/{conversationId}")
-    public ResponseEntity<ApiResult<List<Message>>> getConversation(@PathVariable Long conversationId) {
-        Long userId = SecurityUtils.getCurrentUserId();
-        List<Message> newMessages = messageService.getNewMessages(userId, conversationId);
-        return ResponseEntity.ok(ChatApiStatus.GET_MESSAGES_SUCCESS.response(newMessages));
-    }
-
-    /**
      * 获取消息列表（分页查询，用于加载历史消息）
      */
     @GetMapping("/conversation/{conversationId}/messages")
-    public ResponseEntity<ApiResult<List<Message>>> getMessages(@PathVariable Long conversationId, @RequestParam int page, @RequestParam int size) {
+    public ResponseEntity<ApiResult<CursorPageDto<Message, String>>> getMessages(@PathVariable Long conversationId,
+                                                                @RequestParam Long cursorId,
+                                                                @RequestParam(defaultValue = "20") int limit) {
         Long userId = SecurityUtils.getCurrentUserId();
-        List<Message> messages = messageService.getMessages(userId,conversationId, page, size);
-        return ResponseEntity.ok(ChatApiStatus.GET_MESSAGES_SUCCESS.response(messages));
+        CursorPageDto<Message, String> dto = messageService.getMessages(userId,conversationId,cursorId,limit);
+        return ResponseEntity.ok(ChatApiStatus.GET_MESSAGES_SUCCESS.response(dto));
     }
 
     @GetMapping("/health")

@@ -1,13 +1,16 @@
-package org.weave.service;
+package com.weave.chat.service;
 
-import jakarta.annotation.Resource;
+import com.weave.chat.service.impl.ConversationServiceImpl;
+import com.weave.chat.service.impl.MessageServiceImpl;
+import com.weave.model.model.dto.CursorPageDto;
+import com.weave.redis.util.RedisUtil;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import com.weave.chat.model.entity.Message;
 import com.weave.chat.model.vo.ConversationVo;
-import com.weave.chat.service.ConversationService;
-import com.weave.chat.service.MessageService;
-import com.weave.chat.service.SocketIOEventHandler;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
@@ -19,24 +22,25 @@ class ChatServerTest {
 
     @MockBean
     private SocketIOEventHandler socketIOEventHandler;
-
-    @Resource
+    @MockBean // 把容器中的RedisUtil替换成假的
+    private RedisUtil redisUtil;
+    @Autowired
     private MessageService messageService;
-    @Resource
+    @Autowired
     private ConversationService conversationService;
 
-    // 发送消息 测试通过
+    // 发送消息
     @Test
     void saveMessage() {
         Message message = messageService.saveMessage(1L, 2L, "1");
         log.info("保存的消息: {}", message);
     }
 
-    // 获取消息 测试通过
     @Test
+    @DisplayName("获取消息列表")
     void getMessages() {
-        List<Message> messages = messageService.getNewMessages(1L, 9L);
-        log.info("获取的消息: {}", messages);
+        CursorPageDto<Message, String> messages = messageService.getMessages(1L, 9L, null, 20);
+        log.info("获取的消息列表: {}", messages);
     }
 
     // 获取会话Vo

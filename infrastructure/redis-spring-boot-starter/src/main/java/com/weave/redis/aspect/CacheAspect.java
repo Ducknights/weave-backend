@@ -6,7 +6,6 @@ import com.weave.model.util.CacheKeyUtil;
 import com.weave.redis.annotation.RedisCacheEvict;
 import com.weave.redis.annotation.RedisCachePut;
 import com.weave.redis.annotation.RedisCacheable;
-import com.weave.redis.constant.CacheKey;
 import com.weave.redis.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;

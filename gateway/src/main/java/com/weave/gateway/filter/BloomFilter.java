@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 @Slf4j
 @Order(-2)
-@Component
+//@Component
 @RequiredArgsConstructor
 public class BloomFilter implements GlobalFilter {
 
@@ -94,7 +94,7 @@ public class BloomFilter implements GlobalFilter {
             String afterService = stripApiPrefix(path, rule.type);
             if (afterService != null && !rule.excludeFirstSegments().isEmpty()) {
                 String firstSeg = firstSegment(afterService);
-                if (firstSeg != null && rule.excludeFirstSegments().contains(firstSeg)) {
+                if (rule.excludeFirstSegments().contains(firstSeg)) {
                     continue;
                 }
             }

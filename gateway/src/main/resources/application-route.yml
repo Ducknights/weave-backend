@@ -25,7 +25,7 @@ spring:
         - id: club-service
           uri: lb://club-service
           predicates:
-            - Path=/api/club/**
+            - Path=/api/club/**,/api/member/**,/api/activity/**
 
         - id: user-service
           uri: lb://user-service

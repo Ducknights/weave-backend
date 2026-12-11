@@ -13,6 +13,7 @@ spring:
       # AUTH (认证)
       - POST:/api/auth/login
       - POST:/api/auth/register/**
+      - POST:/api/auth/reset/**
       - POST:/api/auth/logout
       - GET:/api/auth/refresh
       # COMMENT (评论)

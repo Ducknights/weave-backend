@@ -1,6 +1,8 @@
 package com.weave.chat.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.weave.chat.model.dto.ConversationMemberParam;
+import com.weave.chat.model.entity.ConversationMember;
 import com.weave.chat.service.ConversationMemberService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -21,12 +23,29 @@ public class ConversationMemberServiceImpl implements ConversationMemberService 
 
     @Override
     public Long getLastReadMessageId(ConversationMemberParam param) {
-        return conversationMemberMapper.getLastReadMessageId(param);
+        // 查询会话成员的已读位置（查询条件在 Service 层构建）
+        ConversationMember member = conversationMemberMapper.selectOne(
+                new LambdaQueryWrapper<ConversationMember>()
+                        .eq(ConversationMember::getUserId, param.getUserId())
+                        .eq(ConversationMember::getConversationId, param.getConversationId()));
+        return member.getLastReadMessageId();
     }
 
     @Override
     public void updateUserLastReadMessageId(ConversationMemberParam param, Long messageId) {
-        conversationMemberMapper.updateUserLastReadMessageId(param, messageId);
+        // 更新已读位置（更新条件在 Service 层构建）
+        conversationMemberMapper.update(ConversationMember.builder()
+                        .conversationId(param.getConversationId())
+                        .userId(param.getUserId())
+                        .lastReadMessageId(messageId)
+                        .build(),
+                new LambdaQueryWrapper<ConversationMember>()
+                        .eq(ConversationMember::getConversationId, param.getConversationId())
+                        .eq(ConversationMember::getUserId, param.getUserId())
+                        // 已读位置只前进：客户端可能因乱序或重试上报旧位置，不能让已读回退
+                        .and(w -> w.isNull(ConversationMember::getLastReadMessageId)
+                                .or()
+                                .lt(ConversationMember::getLastReadMessageId, messageId)));
     }
 
     @Override

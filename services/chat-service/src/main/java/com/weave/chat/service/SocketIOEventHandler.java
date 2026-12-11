@@ -6,15 +6,16 @@ import com.corundumstudio.socketio.SocketIOServer;
 import com.corundumstudio.socketio.annotation.OnConnect;
 import com.corundumstudio.socketio.annotation.OnDisconnect;
 import com.corundumstudio.socketio.annotation.OnEvent;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.redis.util.RedisUtil;
-import com.weave.util.JwtUtil;
+import com.weave.model.util.JwtUtil;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import com.weave.rabbitmq.constant.MQueue;
 import com.weave.chat.model.dto.ConversationMemberParam;
-import com.weave.chat.model.dto.PushMessageDto;
+import com.weave.chat.model.dto.MessageReadDTO;
 import com.weave.rabbitmq.util.MQUtil;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.data.redis.connection.RedisKeyCommands;
@@ -49,15 +50,18 @@ public class SocketIOEventHandler {
     private final StringRedisTemplate redisTemplate;
     private final RedisUtil redisUtil;
     private final MQUtil mqUtil;
+    private final JwtUtil jwtUtil;
+
     // 用户ID -> SocketIOClient 映射
     private final Map<Long, SocketIOClient> onlineClients = new ConcurrentHashMap<>();
 
     private final String USER_ID = "userId";
+    // 消息发送事件
     private final String MESSAGE_SEND = "message:send";
+    // 消息推送事件
     private final String MESSAGE_PUSH = "message:push";
-    private final String CONVERSATION_ENTER = "conversation:enter";
-    private final String CONVERSATION_LEAVE = "conversation:leave";
-    private final String CURRENT_CONVERSATION = "currentConversation";
+    // 已读消息
+    private final String MESSAGE_READ = "message:read";
 
     @PostConstruct
     public void start() {
@@ -78,7 +82,7 @@ public class SocketIOEventHandler {
         Long userId = getUserIdFromToken(client);
         client.set(USER_ID, userId);
         onlineClients.put(userId, client);
-        redisUtil.set(CacheKey.buildCacheKey(CacheKey.USER_ONLINE, userId), "true", Duration.ofSeconds(90));
+        redisUtil.set(CacheKeyUtil.buildCacheKey(CacheKey.USER_ONLINE, userId), "true", Duration.ofSeconds(90),false);
         log.info("用户上线: userId={}, sessionId={}", userId, client.getSessionId());
     }
 
@@ -94,7 +98,7 @@ public class SocketIOEventHandler {
         taskScheduler.schedule(
                 () -> {
                     if (!onlineClients.containsKey(userId)) {
-                        redisUtil.delete(CacheKey.buildCacheKey(CacheKey.USER_ONLINE, userId));
+                        redisUtil.delete(CacheKeyUtil.buildCacheKey(CacheKey.USER_ONLINE, userId));
                         log.info("用户真正下线: {}", userId);
                     }
                 },
@@ -111,13 +115,13 @@ public class SocketIOEventHandler {
         if (onlineClients.isEmpty()) {
             return;
         }
-        log.info("刷新在线状态: {}", onlineClients.keySet());
+        log.debug("刷新在线状态: {}", onlineClients.keySet());
         // 制作快照
         List<Long> userIds = List.copyOf(onlineClients.keySet());
         // 构造Redis键列表
         List<byte[]> keys = userIds
                 .stream()
-                .map(uid -> CacheKey.buildCacheKey(
+                .map(uid -> CacheKeyUtil.buildCacheKey(
                         CacheKey.USER_ONLINE, uid))
                 .map(k -> k.getBytes(StandardCharsets.UTF_8))
                 .toList();
@@ -146,14 +150,10 @@ public class SocketIOEventHandler {
         log.info("接收到消息: fromId={}, toId={}, content={}", fromId, toId, content);
         // 保存消息
         Message message = messageService.saveMessage(fromId, toId, content);
-        log.info("保存的消息: {}", message);
         // 发送回执(消息发送成功)
-        ackRequest.sendAckData(message);
-        PushMessageDto pushMessageDto = PushMessageDto.builder()
-                .toId(toId)
-                .message(message)
-                .build();
-        mqUtil.pushChatMessage(pushMessageDto);
+        ackRequest.sendAckData();
+        // 异步推送消息
+        mqUtil.pushChatMessage(message);
     }
 
     /**
@@ -161,55 +161,41 @@ public class SocketIOEventHandler {
      */
     @RabbitListener(queues = MQueue.CHAT_PUSH_QUEUE)
     @Transactional(rollbackFor = Exception.class)
-    public void pushMessage(PushMessageDto dto) {
-        log.info("接收到推送消息: {}", dto);
-        SocketIOClient client = onlineClients.get(dto.getToId());
+    public void pushMessage(Message message) {
+        log.info("接收到推送消息: {}", message);
+        SocketIOClient client = onlineClients.get(message.getToUserId());
         // 如果用户不在线或连接异常则返回
         if (client == null || !client.isChannelOpen()){
-            log.debug("用户userId={} 不在线，等待客服端主动拉取", dto.getToId());
+            log.debug("用户userId={} 不在线，等待客服端主动拉取", message.getToUserId());
             return;
         }
         // 用户在线且连接正常则推送消息
-        client.sendEvent(MESSAGE_PUSH, dto.getMessage());
-        log.debug("推送消息给用户: userId={}, messageId={}", dto.getToId(), dto.getMessage().getId());
-        // 如果用户在当前会话中，则更新会话成员的已读状态,和清除未读消息数
-        Long currentConv = client.get(CURRENT_CONVERSATION);
-        if (currentConv != null && currentConv.equals(dto.getMessage().getConversationId())) {
-            ConversationMemberParam param = ConversationMemberParam.builder()
-                    .userId(dto.getToId())
-                    .conversationId(dto.getMessage().getConversationId())
-                    .build();
-            // 更新已读消息ID
-            conversationMemberService.updateUserLastReadMessageId(param, dto.getMessage().getId());
-            // 重置未读消息数
-            conversationMemberService.resetUnreadCount(param);
+        client.sendEvent(MESSAGE_PUSH, message);
+        log.debug("推送消息给用户: userId={}, messageId={}", message.getToUserId(), message.getId());
+    }
+
+    /**
+     * 处理客户端上报的已读位置
+     */
+    @OnEvent(MESSAGE_READ)
+    @Transactional(rollbackFor = Exception.class)
+    public void onMessageRead(SocketIOClient client, MessageReadDTO dto) {
+        Long userId = client.get(USER_ID);
+        // 没有有效位置却清零未读会丢未读，直接忽略
+        if (dto.getMessageId() == null) {
+            log.warn("已读上报缺少 messageId，已忽略: userId={}, conversationId={}", userId, dto.getConversationId());
+            return;
         }
-    }
-
-    /**
-     * 处理客户端通过 WebSocket 发送的会话进入事件
-     */
-    @OnEvent(CONVERSATION_ENTER)
-    public void onConversationEnter(SocketIOClient client, Long conversationId) {
-        client.set(CURRENT_CONVERSATION, conversationId);
         ConversationMemberParam param = ConversationMemberParam.builder()
-                .userId(client.get(USER_ID))
-                .conversationId(conversationId)
+                .conversationId(dto.getConversationId())
+                .userId(userId)
                 .build();
-        // 获取该会话最新的消息ID
-        Long newMessageId = messageService.getNewMessageId(conversationId);
-        // 更新已读消息ID
-        conversationMemberService.updateUserLastReadMessageId(param, newMessageId);
-        // 重置未读消息数
+        // 已读位置只前进，回退由 mapper 的 SQL 条件兜住
+        conversationMemberService.updateUserLastReadMessageId(param, dto.getMessageId());
+        // 上报即表示已读到该会话最新一条，未读数清零
         conversationMemberService.resetUnreadCount(param);
-    }
-
-    /**
-     * 处理客户端通过 WebSocket 发送的会话离开事件
-     */
-    @OnEvent(CONVERSATION_LEAVE)
-    public void onConversationLeave(SocketIOClient client, Long conversationId) {
-        client.set(CURRENT_CONVERSATION, 0L);
+        log.debug("更新已读位置: userId={}, conversationId={}, messageId={}",
+                userId, dto.getConversationId(), dto.getMessageId());
     }
 
     /**
@@ -217,8 +203,6 @@ public class SocketIOEventHandler {
      */
     private Long getUserIdFromToken(SocketIOClient client) {
         String token = client.getHandshakeData().getSingleUrlParam("token");
-        String subject = JwtUtil.getJwtSubject(token);
-        String userIdStr = subject.substring(subject.lastIndexOf(":") + 1);
-        return Long.valueOf(userIdStr);
+        return jwtUtil.getUserIdFromJWT(token);
     }
 }

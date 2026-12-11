@@ -41,6 +41,8 @@ public class CacheKey {
     public static final String COMMENT_LOCK = "comment:lock";
     /** Redis中存储帖子相似度的key前缀 */
     public static final String SIMILAR_POST_KEY = "similar:post";
+    /** 热门帖子榜单缓存（定时任务写入，请求侧直接读） */
+    public static final String HOT_POST_LIST = "hot:post:list";
     /** 布隆过滤器：用户ID */
     public static final String BLOOM_USER_FILTER = "bloom:user";
     /** 布隆过滤器：帖子ID */

@@ -12,7 +12,6 @@ import java.time.LocalDateTime;
 @Builder
 public class ConversationVo {
     // 会话id
-    @TableId(type = IdType.AUTO)
     private Long id;
     // 用户id
     private Long userId;
@@ -25,7 +24,6 @@ public class ConversationVo {
     // 最后一条消息
     private String lastMessage;
     // 最后一条消息时间
-    @OrderBy
     private LocalDateTime lastMessageTime;
     // 未读消息数
     private Integer unreadMessageCount;

@@ -1,23 +1,13 @@
 package com.weave.chat.mapper;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.weave.chat.model.entity.Conversation;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Mapper
 public interface ConversationMapper extends BaseMapper<Conversation> {
-
-    // 查找某个用户ID的全部会话
-    default List<Conversation> findByUserId(Long userId){
-        return selectList(new LambdaQueryWrapper<Conversation>()
-                .eq(Conversation::getUserSmallId, userId)
-                .or()
-                .eq(Conversation::getUserBigId, userId));
-    }
 
     // 创建初始会话
     default Long createConversation(Long userA, Long userB){
@@ -29,15 +19,6 @@ public interface ConversationMapper extends BaseMapper<Conversation> {
         return insert(conversation) > 0 ? conversation.getId() : null;
     }
 
-    // 根据双方用户ID获取私聊会话ID
-    default Long getConversationIdByUsers(Long smallId, Long bigId) {
-        LambdaQueryWrapper<Conversation> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Conversation::getUserSmallId, smallId)
-                .eq(Conversation::getUserBigId, bigId);
-        Conversation conversation = selectOne(wrapper);
-        return conversation != null ? conversation.getId() : null;
-    }
-
     // 更新会话内容
     default void updateConversation(Long conversationId, String content){
         Conversation conversation = Conversation.builder()
@@ -47,4 +28,3 @@ public interface ConversationMapper extends BaseMapper<Conversation> {
         updateById(conversation);
     }
 }
-

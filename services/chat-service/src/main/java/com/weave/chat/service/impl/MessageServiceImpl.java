@@ -2,18 +2,21 @@ package com.weave.chat.service.impl;
 
 import com.weave.chat.model.dto.ConversationMemberParam;
 import com.weave.chat.service.ConversationMemberService;
+import com.weave.model.model.dto.CursorPageDto;
 import lombok.RequiredArgsConstructor;
 import com.weave.chat.mapper.MessageMapper;
 import com.weave.chat.model.entity.Message;
 import com.weave.chat.model.enums.MessageType;
 import com.weave.chat.service.ConversationService;
 import com.weave.chat.service.MessageService;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Log4j2
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -61,29 +64,23 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public List<Message> getMessages(Long userId, Long conversationId, int page, int size) {
-        return messageMapper.selectLastN(userId, conversationId, page, size);
-    }
-
-    @Override
-    public List<Message> getNewMessages(Long userId, Long conversationId) {
-        ConversationMemberParam param = ConversationMemberParam.builder()
-                .conversationId(conversationId).userId(userId).build();
-        // 获取上次已读的消息ID
-        Long lastReadMessageId = conversationMemberService.getLastReadMessageId(param);
-        // 获取新消息
-        List<Message> newMessages = messageMapper.selectNewMessages(userId, conversationId, lastReadMessageId);
-        if (!newMessages.isEmpty()) {
-            // 更新已读消息ID
-            conversationMemberService.updateUserLastReadMessageId(param, newMessages.get(0).getId());
-        }
-        // 重置未读消息计数
-        conversationMemberService.resetUnreadCount(param);
-        return newMessages;
-    }
-
-    @Override
-    public Long getNewMessageId(Long conversationId) {
-        return messageMapper.selectNewMessageId(conversationId);
+    public CursorPageDto<Message, String> getMessages(Long userId, Long conversationId, Long cursorId, int limit) {
+        // 处理 cursorId 为空的情况
+        if (cursorId == null) cursorId = Long.MAX_VALUE;
+        // 限制每页最大条数为20条，防止OOM
+        int size = Math.min(limit, 20);
+        // 获取消息列表
+        List<Message> messages = messageMapper.selectLastN(userId, conversationId, cursorId, size + 1);
+        // 构造分页结果,先截断再判断
+        boolean hasNext = messages.size() > size;
+        // 截断列表
+        messages = hasNext ? messages.subList(0, size) : messages;
+        // 获取下一页的cursorId
+        Long nextCursorId = hasNext ? messages.get(messages.size() - 1).getId() : null;
+        return CursorPageDto.<Message,String>builder()
+                .items(messages)
+                .nextCursorId(String.valueOf(nextCursorId))
+                .hasNext(hasNext)
+                .build();
     }
 }
