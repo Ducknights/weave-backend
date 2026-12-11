@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.weave.model.model.dto.ClubBriefDto;
 import com.weave.model.model.dto.PostDetailVo;
 import com.weave.model.model.dto.UserBriefDto;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.post.exception.BusinessException;
 import com.weave.post.feign.ClubFeignClient;
 import com.weave.post.feign.RecommendFeignClient;
@@ -120,9 +121,9 @@ class PostQueryServiceImplTest {
             mockUserAndClubInfo();
             setupCurrentUser(USER_ID);
             // 点赞/收藏状态判断
-            String likedKey = CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
+            String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
             when(redisUtil.isMember(likedKey, POST_ID)).thenReturn(true);
-            String collectKey = CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
+            String collectKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
             when(redisUtil.isMember(collectKey, POST_ID)).thenReturn(false);
 
             List<PostDetailVo> result = postQueryService.clickForDetails(POST_ID, USER_ID);
@@ -177,8 +178,8 @@ class PostQueryServiceImplTest {
             List<PostDetailVo> result = postQueryService.getRecommendPosts(USER_ID, 2);
 
             assertEquals(2, result.size());
-            assertEquals(1001L, result.get(0).getId());
-            assertEquals(1002L, result.get(1).getId());
+            assertEquals(1001L, result.get(0).getPostId());
+            assertEquals(1002L, result.get(1).getPostId());
         }
 
         @Test
@@ -216,8 +217,8 @@ class PostQueryServiceImplTest {
             List<PostDetailVo> result = postQueryService.getHotPosts(1, 10);
 
             assertEquals(10, result.size());
-            assertEquals(1L, result.get(0).getId());
-            assertEquals(10L, result.get(9).getId());
+            assertEquals(1L, result.get(0).getPostId());
+            assertEquals(10L, result.get(9).getPostId());
         }
 
         @Test
@@ -231,8 +232,8 @@ class PostQueryServiceImplTest {
             List<PostDetailVo> result = postQueryService.getHotPosts(2, 10);
 
             assertEquals(10, result.size());
-            assertEquals(11L, result.get(0).getId());
-            assertEquals(20L, result.get(9).getId());
+            assertEquals(11L, result.get(0).getPostId());
+            assertEquals(20L, result.get(9).getPostId());
         }
 
         @Test
@@ -249,15 +250,42 @@ class PostQueryServiceImplTest {
         }
 
         @Test
-        @DisplayName("page=99 超出结果集 - 返回空列表（不再抛404）")
+        @DisplayName("page=99 超出结果集 - 返回空列表（不再抛404，也不再发起大 limit 请求）")
         void shouldReturnEmptyWhenPageOverflow() {
-            // fetchLimit = 98 * 10 + 10 = 990，结果集只有5条
-            when(recommendFeignClient.getRecommendations(null, 990)).thenReturn(List.of(1L, 2L, 3L, 4L, 5L));
-
+            // offset = 98 * 10 = 980，超过 HOT_FETCH_MAX(200)，直接返回空
             List<PostDetailVo> result = postQueryService.getHotPosts(99, 10);
 
             assertTrue(result.isEmpty());
-            // 不应去 DB 查询（因为 pageIds 计算后是空或 skip 条件触发）
+            verifyNoInteractions(recommendFeignClient);
+        }
+
+        @Test
+        @DisplayName("推荐列表中的已删除帖子被过滤，不返回空白卡片")
+        void shouldFilterDeletedPosts() {
+            List<Long> recIds = List.of(1L, 2L, 3L);
+            when(recommendFeignClient.getRecommendations(null, 10)).thenReturn(recIds);
+            when(postRepository.getPostsFromCacheOrDb(recIds)).thenAnswer(inv -> {
+                List<Long> ids = inv.getArgument(0);
+                return ids.stream()
+                        .map(id -> id == 2L ? Post.buildEmpty(id) : buildPost(id, 1L, PostStatus.PUBLIC))
+                        .toList();
+            });
+            mockUserAndClubInfo();
+            setupNoCurrentUser();
+
+            List<PostDetailVo> result = postQueryService.getHotPosts(1, 10);
+
+            assertEquals(2, result.size());
+            assertTrue(result.stream().noneMatch(vo -> Long.valueOf(2L).equals(vo.getPostId())));
+        }
+
+        @Test
+        @DisplayName("pageSize 超过上限时按 50 条拉取")
+        void shouldClampPageSize() {
+            when(recommendFeignClient.getRecommendations(null, 50)).thenReturn(List.of());
+
+            assertTrue(postQueryService.getHotPosts(1, 999).isEmpty());
+            verify(recommendFeignClient).getRecommendations(null, 50);
         }
 
         @Test
@@ -314,28 +342,28 @@ class PostQueryServiceImplTest {
         @DisplayName("getHiddenPostsByUserId - 查询 mapper 并转换 VO")
         void shouldGetHiddenPosts() {
             Post hidden = buildPost(POST_ID, 1L, PostStatus.HIDDEN);
-            when(postMapper.selectHiddenPostByUserId(USER_ID)).thenReturn(List.of(hidden));
+            when(postMapper.selectList(any())).thenReturn(List.of(hidden));
             mockUserAndClubInfo();
             setupNoCurrentUser();
 
             List<PostDetailVo> result = postQueryService.getHiddenPostsByUserId(USER_ID);
 
             assertEquals(1, result.size());
-            verify(postMapper).selectHiddenPostByUserId(USER_ID);
+            verify(postMapper).selectList(any());
         }
 
         @Test
         @DisplayName("getPostsByUser - 查询 mapper 并转换 VO")
         void shouldGetPostsByUser() {
             Post post = buildPost(POST_ID, 1L, PostStatus.PUBLIC);
-            when(postMapper.selectPostsByUser(USER_ID)).thenReturn(List.of(post));
+            when(postMapper.selectList(any())).thenReturn(List.of(post));
             mockUserAndClubInfo();
             setupNoCurrentUser();
 
             List<PostDetailVo> result = postQueryService.getPostsByUser(USER_ID);
 
             assertEquals(1, result.size());
-            verify(postMapper).selectPostsByUser(USER_ID);
+            verify(postMapper).selectList(any());
         }
     }
 
@@ -352,8 +380,8 @@ class PostQueryServiceImplTest {
             mockUserAndClubInfo();
             setupCurrentUser(USER_ID);
 
-            String likedKey = CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
-            String collectKey = CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
+            String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
+            String collectKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
 
             when(redisUtil.isMember(likedKey, 1L)).thenReturn(true);
             when(redisUtil.isMember(collectKey, 1L)).thenReturn(true);
@@ -374,8 +402,8 @@ class PostQueryServiceImplTest {
             mockUserAndClubInfo();
             setupCurrentUser(USER_ID);
 
-            String likedKey = CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
-            String collectKey = CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
+            String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
+            String collectKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
             when(redisUtil.isMember(likedKey, 1L)).thenReturn(false);
             when(redisUtil.hasKey(likedKey)).thenReturn(true);
             when(redisUtil.isMember(collectKey, 1L)).thenReturn(false);
@@ -396,8 +424,8 @@ class PostQueryServiceImplTest {
             mockUserAndClubInfo();
             setupCurrentUser(USER_ID);
 
-            String likedKey = CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
-            String collectKey = CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
+            String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, USER_ID);
+            String collectKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, USER_ID);
 
             when(redisUtil.isMember(likedKey, 1L)).thenReturn(false);
             when(redisUtil.hasKey(likedKey)).thenReturn(false); // 没 key，触发 loadCache
@@ -439,7 +467,7 @@ class PostQueryServiceImplTest {
         @Test
         @DisplayName("posts 为空 → convertToPostDetailVoList 返回空 List，不调用 Feign")
         void shouldReturnEmptyForEmptyList() {
-            when(postMapper.selectPostsByUser(999L)).thenReturn(List.of());
+            when(postMapper.selectList(any())).thenReturn(List.of());
 
             List<PostDetailVo> result = postQueryService.getPostsByUser(999L);
 

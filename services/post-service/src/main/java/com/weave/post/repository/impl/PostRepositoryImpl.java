@@ -1,6 +1,7 @@
 package com.weave.post.repository.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.weave.model.util.CacheKeyUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -10,6 +11,7 @@ import com.weave.post.mapper.PostResourceMapper;
 import com.weave.post.model.constant.CacheSpec;
 import com.weave.post.model.entity.Post;
 import com.weave.post.model.entity.PostResource;
+import com.weave.post.model.enums.PostStatus;
 import com.weave.post.repository.PostRepository;
 import com.weave.rabbitmq.util.MQUtil;
 import com.weave.redis.util.RedisUtil;
@@ -46,7 +48,7 @@ public class PostRepositoryImpl implements PostRepository {
         Map<Long, Post> dbPostMap = new LinkedHashMap<>();
         if (!needQueryIds.isEmpty()) {
             // 从数据库查询
-            List<Post> dbPosts = postMapper.selectPublishedPostByIds(needQueryIds);
+            List<Post> dbPosts = selectPublishedPostByIds(needQueryIds);
             // 记录未找到的帖子ID
             Set<Long> notFoundIds = new HashSet<>(needQueryIds);
             // 构建映射并移除已找到的ID
@@ -77,6 +79,17 @@ public class PostRepositoryImpl implements PostRepository {
             result.add(post);
         }
         return result;
+    }
+
+    /**
+     * 批量查询指定ID中已发布（公开）的帖子
+     * <p>查询条件在仓储层构建，Mapper 层只负责 SQL 执行。
+     */
+    private List<Post> selectPublishedPostByIds(List<Long> needQueryIds) {
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .in(Post::getPostId, needQueryIds)
+                .eq(Post::getStatus, PostStatus.PUBLIC);
+        return postMapper.selectList(wrapper);
     }
 
     /**

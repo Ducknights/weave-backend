@@ -4,6 +4,7 @@ import com.weave.model.constant.PostOperation;
 import com.weave.model.model.dto.DraftPublishMessageDto;
 import com.weave.model.model.dto.DraftPublishResultDto;
 import com.weave.model.model.dto.PostSyncMessageDto;
+import com.weave.model.util.CacheKeyUtil;
 import com.weave.post.exception.BusinessException;
 import com.weave.post.mapper.PostMapper;
 import com.weave.post.mapper.PostResourceMapper;
@@ -275,7 +276,7 @@ class PostCommandServiceImplTest {
         void shouldAddHistoryAndTrimZSet() {
             Long userId = 10L;
             Long postId = 20L;
-            String expectedKey = CacheKey.buildCacheKey(CacheKey.USER_VIEWED_POSTS, userId);
+            String expectedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_VIEWED_POSTS, userId);
 
             postCommandService.addToHistory(userId, postId);
 
@@ -299,7 +300,7 @@ class PostCommandServiceImplTest {
     class LikeTests {
 
         private void setupLikedCache(Long userId, Long postId, boolean isLiked) {
-            String key = CacheKey.buildCacheKey(CacheKey.USER_LIKED_POSTS, userId);
+            String key = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, userId);
             when(redisUtil.isMember(key, postId)).thenReturn(isLiked);
         }
 
@@ -351,7 +352,7 @@ class PostCommandServiceImplTest {
 
             postCommandService.like(OTHER_USER_ID, POST_ID);
 
-            String expectedPostKey = CacheKey.buildCacheKey(CacheKey.POST_HASH, POST_ID);
+            String expectedPostKey = CacheKeyUtil.buildCacheKey(CacheKey.POST_HASH, POST_ID);
             verify(redisUtil).incrementHash(expectedPostKey, PostOperation.LIKE_COUNT, 1);
             verify(mqUtil).sendPostAction(argThat(msg -> PostOperation.LIKE.equals(msg.getAction())));
         }
@@ -376,7 +377,7 @@ class PostCommandServiceImplTest {
 
             postCommandService.unLike(OTHER_USER_ID, POST_ID);
 
-            String expectedPostKey = CacheKey.buildCacheKey(CacheKey.POST_HASH, POST_ID);
+            String expectedPostKey = CacheKeyUtil.buildCacheKey(CacheKey.POST_HASH, POST_ID);
             verify(redisUtil).incrementHash(expectedPostKey, PostOperation.LIKE_COUNT, -1);
             verify(mqUtil).sendPostAction(argThat(msg -> PostOperation.UNLIKE.equals(msg.getAction())));
         }
@@ -388,7 +389,7 @@ class PostCommandServiceImplTest {
     class CollectTests {
 
         private void setupCollectedCache(Long userId, Long postId, boolean isCollected) {
-            String key = CacheKey.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, userId);
+            String key = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, userId);
             when(redisUtil.isMember(key, postId)).thenReturn(isCollected);
         }
 
@@ -412,7 +413,7 @@ class PostCommandServiceImplTest {
 
             postCommandService.collect(OTHER_USER_ID, POST_ID);
 
-            String expectedPostKey = CacheKey.buildCacheKey(CacheKey.POST_HASH, POST_ID);
+            String expectedPostKey = CacheKeyUtil.buildCacheKey(CacheKey.POST_HASH, POST_ID);
             verify(redisUtil).incrementHash(expectedPostKey, PostOperation.COLLECT_COUNT, 1);
             verify(mqUtil).sendPostAction(argThat(msg -> PostOperation.COLLECT.equals(msg.getAction())));
         }
@@ -436,7 +437,7 @@ class PostCommandServiceImplTest {
 
             postCommandService.unCollect(OTHER_USER_ID, POST_ID);
 
-            String expectedPostKey = CacheKey.buildCacheKey(CacheKey.POST_HASH, POST_ID);
+            String expectedPostKey = CacheKeyUtil.buildCacheKey(CacheKey.POST_HASH, POST_ID);
             verify(redisUtil).incrementHash(expectedPostKey, PostOperation.COLLECT_COUNT, -1);
             verify(mqUtil).sendPostAction(argThat(msg -> PostOperation.UNCOLLECT.equals(msg.getAction())));
         }

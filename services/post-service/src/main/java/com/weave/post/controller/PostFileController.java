@@ -3,7 +3,7 @@ package com.weave.post.controller;
 import lombok.NonNull;
 import com.weave.post.model.enums.PostApiStatus;
 import com.weave.model.model.ApiResult;
-import com.weave.minio.service.FileService;
+import com.weave.post.service.FileUrlService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,10 +14,10 @@ import java.util.Map;
 @RequestMapping("/api/post/file")
 public class PostFileController {
 
-    private final FileService fileService;
+    private final FileUrlService fileUrlService;
 
-    public PostFileController(FileService fileService) {
-        this.fileService = fileService;
+    public PostFileController(FileUrlService fileUrlService) {
+        this.fileUrlService = fileUrlService;
     }
 
     /**
@@ -30,7 +30,7 @@ public class PostFileController {
     public ResponseEntity<ApiResult<String>> getFileUrl(
             @NonNull @RequestParam String path,
             @RequestParam(defaultValue = "3600") int expiry) {
-        String url = fileService.getFileUrl(path, expiry);
+        String url = fileUrlService.getFileUrl(path, expiry);
         return ResponseEntity.ok(PostApiStatus.SUCCESS.response(url));
     }
 
@@ -44,7 +44,7 @@ public class PostFileController {
     public ResponseEntity<ApiResult<Map<String, String>>> getFileUrls(
             @RequestParam List<String> paths,
             @RequestParam(defaultValue = "3600") int expiry) {
-        Map<String, String> urlMap = fileService.getFileUrls(paths, expiry);
+        Map<String, String> urlMap = fileUrlService.getFileUrls(paths, expiry);
         return ResponseEntity.ok(PostApiStatus.SUCCESS.response(urlMap));
     }
 }

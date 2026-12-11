@@ -33,6 +33,11 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PostQueryServiceImpl extends ServiceImpl<PostMapper, Post> implements PostQueryService {
 
+    /** 热门列表单页最大条数 */
+    private static final int HOT_PAGE_MAX_SIZE = 50;
+    /** 热门列表最多向推荐服务拉取的条数（与 recommend-service 的 MAX_LIMIT 对齐） */
+    private static final int HOT_FETCH_MAX = 200;
+
     private final PostMapper postMapper;
     private final UserFeignClient userFeignClient;
     private final ClubFeignClient clubFeignClient;
@@ -61,19 +66,40 @@ public class PostQueryServiceImpl extends ServiceImpl<PostMapper, Post> implemen
     }
 
     /**
+     * 获取推荐帖子
+     */
+    @Override
+    public List<PostDetailVo> getRecommendPosts(Long userId, Integer limit) {
+        // 调用推荐服务获取推荐帖子ID列表
+        List<Long> recommendPostIds = recommendFeignClient.getRecommendations(userId, limit);
+        if (CollectionUtils.isEmpty(recommendPostIds)){
+            throw new BusinessException(PostApiStatus.POST_NOT_FOUND);
+        }
+        // 根据ID列表批量获取帖子
+        return getPostsByIds(recommendPostIds);
+    }
+
+    /**
      * 获取用户隐藏的帖子
      */
     @Override
     public List<PostDetailVo> getHiddenPostsByUserId(Long userId) {
-        // 从缓存或数据库获取帖子
-        List<Post> posts = postMapper.selectHiddenPostByUserId(userId);
-        // 转换为 PostDetailVo
+        // 1，查询该用户隐藏的帖子（查询条件在 Service 层构建）
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getUserId, userId)
+                .eq(Post::getStatus, PostStatus.HIDDEN);
+        List<Post> posts = postMapper.selectList(wrapper);
+        // 2，转换为 PostDetailVo
         return convertToPostDetailVoList(posts);
     }
 
     @Override
     public List<PostDetailVo> getPostsByUser(Long userId) {
-        List<Post> posts = postMapper.selectPostsByUser(userId);
+        // 1，查询该用户发布的帖子（查询条件在 Service 层构建）
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getUserId, userId);
+        List<Post> posts = postMapper.selectList(wrapper);
+        // 2，转换为 PostDetailVo
         return convertToPostDetailVoList(posts);
     }
 
@@ -86,20 +112,6 @@ public class PostQueryServiceImpl extends ServiceImpl<PostMapper, Post> implemen
         List<Post> posts = postRepository.getPostsFromCacheOrDb(ids);
         // 转换为 PostDetailVo
         return convertToPostDetailVoList(posts);
-    }
-
-    /**
-     * 获取推荐帖子
-     */
-    @Override
-    public List<PostDetailVo> getRecommendPosts(Long userId, Integer limit) {
-        // 调用推荐服务获取推荐帖子ID列表
-        List<Long> recommendPostIds = recommendFeignClient.getRecommendations(userId, limit);
-        if (CollectionUtils.isEmpty(recommendPostIds)){
-            throw new BusinessException(PostApiStatus.POST_NOT_FOUND);
-        }
-        // 根据ID列表批量获取帖子
-        return getPostsByIds(recommendPostIds);
     }
 
     /**
@@ -120,22 +132,32 @@ public class PostQueryServiceImpl extends ServiceImpl<PostMapper, Post> implemen
 
     /**
      * 获取热门帖子
+     * <p>推荐服务只返回 TopN 列表，分页在这里用 subList 实现；
+     * 页码/页大小做上限保护，避免深分页把 limit 放大成一次大查询。
      */
     @Override
     public List<PostDetailVo> getHotPosts(int page, int size) {
-        // 推荐服务接口只支持返回TopN列表，分页通过在结果集中 subList(offset) 实现
-        int offset = Math.max(0, (page - 1) * size);
-        int fetchLimit = offset + size;
-        List<Long> hotPostIds = recommendFeignClient.getRecommendations(null, fetchLimit);
-        if (CollectionUtils.isEmpty(hotPostIds) || hotPostIds.size() <= offset){
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), HOT_PAGE_MAX_SIZE);
+        long offset = (long) (safePage - 1) * safeSize;
+        if (offset >= HOT_FETCH_MAX) {
             return List.of();
         }
-        // 跳过前offset条，取本页
-        List<Long> pageIds = hotPostIds.size() > fetchLimit
-                ? hotPostIds.subList(offset, offset + size)
-                : hotPostIds.subList(offset, hotPostIds.size());
-        // 根据ID列表批量获取帖子
-        return getPostsByIds(pageIds);
+        int start = (int) offset;
+        int fetchLimit = Math.min(start + safeSize, HOT_FETCH_MAX);
+        List<Long> hotPostIds = recommendFeignClient.getRecommendations(null, fetchLimit);
+        if (CollectionUtils.isEmpty(hotPostIds) || hotPostIds.size() <= start) {
+            return List.of();
+        }
+        // 跳过前start条，取本页
+        int end = Math.min(start + safeSize, hotPostIds.size());
+        List<Long> pageIds = hotPostIds.subList(start, end);
+        // 已被删除/隐藏的帖子会被填充为空占位对象（createdTime 为 null），在转换前过滤掉，避免返回空白卡片
+        List<Post> posts = postRepository.getPostsFromCacheOrDb(pageIds);
+        List<Post> validPosts = posts.stream()
+                .filter(post -> post.getCreatedTime() != null)
+                .toList();
+        return convertToPostDetailVoList(validPosts);
     }
 
     /**
