@@ -3,6 +3,7 @@ package org.weave.captcha.consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Component;
+import org.weave.captcha.model.dto.RestEmailDto;
 import org.weave.captcha.service.EmailService;
 import com.weave.rabbitmq.constant.MQueue;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -28,6 +29,12 @@ public class EmailConsumer {
     public void sendVerificationEmail(String email) {
         log.info("发送验证码邮件给：{}", email);
         emailService.sendVerificationCodeEmail(email);
+    }
+
+    @RabbitListener(queues = MQueue.RESET_PASSWORD_QUEUE)
+    public void sendResetPasswordEmail(RestEmailDto dto) {
+        log.info("发送重置密码邮件给：{}", dto.getEmail());
+        emailService.sendResetPasswordEmail(dto);
     }
 
 }

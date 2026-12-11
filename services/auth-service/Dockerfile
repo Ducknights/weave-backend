@@ -1,5 +1,5 @@
 # ====== Stage 1: Builder ======
-# 使用 Maven + JDK 22 镜像构建 auth-service 及其依赖模块
+# 使用 Maven + JDK 21 镜像构建 auth-service 及其依赖模块
 FROM maven:3.9-eclipse-temurin-21 AS builder
 
 WORKDIR /build

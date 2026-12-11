@@ -19,4 +19,7 @@ public interface AuthMapper extends BaseMapper<UserAuthDto> {
     void insertUserRole(Long id);
 
     CustomUserDetails selectUserDetailsByEmail(String email);
+
+    @Select("SELECT id FROM users WHERE email = #{email}")
+    Long selectUserIdByEmail(String email);
 }

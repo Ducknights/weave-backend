@@ -223,4 +223,39 @@ public class AuthService {
             throw new BusinessException(AuthApiStatus.LOGOUT_FAILED);
         }
     }
+
+    /**
+     * 发送重置密码邮件
+     */
+    public void sendResetPasswordEmail(String email) {
+        Long userId = authMapper.selectUserIdByEmail(email);
+        // 邮箱未注册时不发送邮件也不提示，避免暴露账号是否存在
+        if (userId == null) {
+            log.warn("重置密码: 邮箱未注册, email={}", email);
+            return;
+        }
+        String token = jwtUtil.generateJwtToken(userId, Map.of(), RESET_PASSWORD_TOKEN_TTL_MILLIS);
+        RestEmailDto restEmailDto = RestEmailDto.builder().email(email).token(token).build();
+        mqUtil.sendResetPasswordEmail(restEmailDto);
+    }
+
+    /**
+     * 重置密码
+     */
+    public void resetPassword(String resetPasswordToken, ResetPasswordDto dto) {
+        Long userId;
+        try {
+            // 解析重置令牌，得到待重置密码的用户ID
+            userId = jwtUtil.getUserIdFromJWT(resetPasswordToken);
+        } catch (Exception e) {
+            log.warn("重置密码失败, 重置令牌无效: {}", e.getMessage());
+            throw new BusinessException(AuthApiStatus.RESET_TOKEN_INVALID);
+        }
+        // 更新新密码
+        UserAuthDto userAuthDto = new UserAuthDto();
+        userAuthDto.setId(userId);
+        userAuthDto.setPassword(passwordEncoder.encode(dto.getPassword()));
+        authMapper.updateById(userAuthDto);
+        log.info("用户ID: {} 重置密码成功", userId);
+    }
 }

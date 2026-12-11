@@ -69,3 +69,5 @@ app:
     from-name: 纹理
     # 配置默认回复邮箱
     reply-to: ${MAIL_USERNAME}
+    # 重置密码页面地址，重置令牌以查询参数形式拼接在链接后
+    reset-password-url: ${RESET_PASSWORD_URL:http://localhost:5173/reset-password}
