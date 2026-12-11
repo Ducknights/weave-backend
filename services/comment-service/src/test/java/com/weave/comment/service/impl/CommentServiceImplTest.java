@@ -2,7 +2,7 @@ package com.weave.comment.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.weave.comment.model.dto.CommentVosDto;
+import com.weave.comment.model.dto.CommentPageVo;
 import lombok.extern.log4j.Log4j2;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,10 +26,10 @@ class CommentServiceImplTest {
 
     @Test
     void getRootCommentsByPostId() {
-        CommentVosDto commentVosDto = commentService.getRootCommentsByPostByHot(postId, null, null, 10);
+        CommentPageVo commentPageVo = commentService.getRootCommentsByPostByHot(postId, null, null, 10);
         objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
         try {
-            String jsonString = objectMapper.writeValueAsString(commentVosDto);
+            String jsonString = objectMapper.writeValueAsString(commentPageVo);
             System.out.println(jsonString);
         } catch (Exception e) {
             log.error("Error occurred: {}", e.getMessage());

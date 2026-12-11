@@ -1,7 +1,7 @@
 package com.weave.comment.service;
 
 import com.weave.comment.model.dto.CommentCommand;
-import com.weave.comment.model.dto.CommentVosDto;
+import com.weave.comment.model.dto.CommentPageVo;
 
 /**
  * 评论服务接口
@@ -22,7 +22,7 @@ public interface CommentService {
      * @param cursorId        游标ID
      * @param limit           每页大小
      */
-    CommentVosDto getRootCommentsByPostByHot(Long postId, Integer cursorLikeCount, String cursorId, int limit);
+    CommentPageVo getRootCommentsByPostByHot(Long postId, Integer cursorLikeCount, String cursorId, int limit);
 
     /**
      * 获取某评论的回复
@@ -31,7 +31,7 @@ public interface CommentService {
      * @param limit   每页大小
      * @return 回复列表
      */
-    CommentVosDto getReplies(String commentId, int page, int limit);
+    CommentPageVo getReplies(String commentId, int page, int limit);
 
     /**
      * 点赞评论

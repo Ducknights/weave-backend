@@ -9,8 +9,9 @@ import java.util.List;
  * 分页查询评论结果
  */
 @Builder
-public record CommentVosDto(
+public record CommentPageVo(
         List<CommentVo> comments,
+        String cursorId,
         Long total,
         boolean hasMore){
 }
