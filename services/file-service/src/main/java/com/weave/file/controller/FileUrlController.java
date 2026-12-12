@@ -1,9 +1,9 @@
 package com.weave.file.controller;
 
+import com.weave.file.model.dto.FileUrlBatchRequest;
 import com.weave.file.model.enums.UploadApiStatus;
 import com.weave.file.service.FileUrlService;
 import com.weave.model.model.ApiResult;
-import com.weave.model.model.dto.file.FileUrlBatchRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,15 +33,16 @@ public class FileUrlController {
 
     /**
      * 单个 Key 换 URL。
+     * <p>
+     * 只有 {@code key} 一个参数：有效期是服务端固定的
+     * （{@link com.weave.file.service.FileUrlCacheService#URL_EXPIRY_SECONDS} 秒），
+     * 客户端传来的 {@code expiry} 会被忽略。
      *
-     * @param key    对象 Key，例如 {@code res/12/202412/9f3c.jpg}
-     * @param expiry 有效期（秒），默认 3600，服务端夹紧到 [60, 86400]
+     * @param key 对象 Key，例如 {@code res/12/202412/9f3c.jpg}
      */
     @GetMapping("/url")
-    public ResponseEntity<ApiResult<String>> getUrl(
-            @RequestParam String key,
-            @RequestParam(required = false) Integer expiry) {
-        return ResponseEntity.ok(UploadApiStatus.SUCCESS.response(fileUrlService.getUrl(key, expiry)));
+    public ResponseEntity<ApiResult<String>> getUrl(@RequestParam String key) {
+        return ResponseEntity.ok(UploadApiStatus.SUCCESS.response(fileUrlService.getUrl(key)));
     }
 
     /**
@@ -50,7 +51,6 @@ public class FileUrlController {
     @PostMapping("/urls")
     public ResponseEntity<ApiResult<Map<String, String>>> getUrls(@RequestBody FileUrlBatchRequest request) {
         List<String> keys = request == null ? null : request.keys();
-        Integer expiry = request == null ? null : request.expiry();
-        return ResponseEntity.ok(UploadApiStatus.SUCCESS.response(fileUrlService.getUrls(keys, expiry)));
+        return ResponseEntity.ok(UploadApiStatus.SUCCESS.response(fileUrlService.getUrls(keys)));
     }
 }
