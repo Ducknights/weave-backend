@@ -10,6 +10,12 @@
 > 1. **分片直传已实现**（原评估 §2.2 列为非目标）：超过 16MB 的文件走 `/api/draft/file/multipart/init|parts|complete|abort`，前端按服务端下发的 `partSize` 切片、按批申请分片 URL，`ETag` 由浏览器收集后回传提交。分片能力只存在于 `MinioAsyncClient`（8.6.0 的同步客户端没有公开 create/complete/abortMultipartUpload），因此 starter 里额外注册了一个异步客户端。
 > 2. **头像也改为直传**（原评估 §4.5 建议保持中转）：`POST /api/user/avatar/presign` + `/api/user/avatar/confirm`，客户端裁切压缩后单次 PUT，confirm 时校验归属/大小/类型并写入 `user_info.avatar`，同时删除同用户前缀下的旧头像。**旧 multipart 头像接口与 `AvatarCompressUtil` 已删除。**
 > 3. 顺带修复：前端头像预签名路径漂移（`/avatar/url(s)` → `/avatar`、`/avatar/batch`）；user-service 缺失的 `RelationService.cacheUserRelation` 导致模块编译失败。
+>
+> ⚠️ **本文档是历史评估记录，之后又发生了一次方向性调整（读路径收归）**：`file-spring-boot-starter` 已删除、
+> `upload-service` 改名为 `file-service`、**所有资源的读 URL 改由 `GET /api/file/url` 与 `POST /api/file/urls`
+> 统一签发**，原 `GET /api/post/file/url`、`GET /api/user/avatar`、`POST /api/user/avatar/batch` 已删除。
+> 下文出现的这些旧路径、`file-spring-boot-starter`、以及 D3「读路径保持本地」等描述都是当时的决策，
+> 最终形态以 [file-service.md](file-service.md) 与 [direct-upload-usage.md](direct-upload-usage.md) 为准。
 
 ---
 

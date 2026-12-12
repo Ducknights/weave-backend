@@ -12,14 +12,14 @@ import java.util.Locale;
 /**
  * 草稿直传对象的**验收**策略（兜底层）。
  * <p>
- * 签发侧的唯一真相在 upload-service（对象 Key 布局、允许类型、大小上限都由它决定）；
+ * 签发侧的唯一真相在 file-service（对象 Key 布局、允许类型、大小上限都由它决定）；
  * 这里保留一份最小校验是为了两件事：
  * <ol>
  *   <li>保存草稿时用本地 {@code statObject} 复核，避免把「一次批量校验」变成 N 次跨服务 RPC；</li>
  *   <li>签发侧配置被绕过或写错时，仍有一道兜底。</li>
  * </ol>
  * 因此这里只做判断，不再生成对象 Key——Key 的形状是跨服务契约，
- * 由 upload-service 生成、这里按 {@code {prefix}{userId}/} 判定归属。
+ * 由 file-service 生成、这里按 {@code {prefix}{userId}/} 判定归属。
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +28,7 @@ public class DraftUploadPolicy {
     private final DirectUploadProperties properties;
 
     /**
-     * 对象 Key 前缀，保证以 {@code /} 结尾（与 upload-service 的归一化规则一致）
+     * 对象 Key 前缀，保证以 {@code /} 结尾（与 file-service 的归一化规则一致）
      */
     private String prefix() {
         String prefix = properties.getKeyPrefix();

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * upload-service 熔断/失败时的兜底：一律抛 503。
+ * file-service 熔断/失败时的兜底：一律抛 503。
  * <p>
  * 这里不能"降级为放行"——签发不了 URL 就没有可用的上传通道，
  * 悄悄返回空结果只会让前端拿到空 URL 更难排查。
@@ -57,7 +57,7 @@ public class UploadFeignClientFallbackFactory implements FallbackFactory<UploadF
             }
 
             private BusinessException unavailable(String action, Throwable cause) {
-                log.error("upload-service 调用失败: action={}", action, cause);
+                log.error("file-service 调用失败: action={}", action, cause);
                 return new BusinessException(DraftApiStatus.UPLOAD_SERVICE_UNAVAILABLE);
             }
         };

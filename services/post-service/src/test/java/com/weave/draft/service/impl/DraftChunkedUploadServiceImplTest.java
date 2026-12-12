@@ -38,7 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 内容服务侧的分片测试：会话（create/parts/complete/abort）在 upload-service，这里只验
+ * 内容服务侧的分片测试：会话（create/parts/complete/abort）在 file-service，这里只验
  * 「登记 → 复核 → 失败清理」的本地行为。
  */
 class DraftChunkedUploadServiceImplTest {

@@ -58,7 +58,7 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
         // 本地先校验一次：给出明确错误，也少一次无效的跨服务调用
         validateTypeAndSize(contentType, size);
 
-        // 对象 Key 与预签名 URL 都由 upload-service 签发（头像 Key 规则只存在于那里）
+        // 对象 Key 与预签名 URL 都由 file-service 签发（头像 Key 规则只存在于那里）
         List<FilePresignItem> items;
         try {
             items = uploadFeignClient.presign(new FilePresignRequest(
@@ -67,7 +67,7 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
             throw translate(e);
         }
         if (items == null || items.size() != 1) {
-            log.error("upload-service 返回头像签名数量异常: {}", items == null ? "null" : items.size());
+            log.error("file-service 返回头像签名数量异常: {}", items == null ? "null" : items.size());
             throw new BusinessException(UserApiStatus.AVATAR_UPLOAD_UNAVAILABLE);
         }
         FilePresignItem item = items.get(0);
@@ -85,7 +85,7 @@ public class AvatarUploadServiceImpl implements AvatarUploadService {
     }
 
     /**
-     * 把 upload-service 的 HTTP 错误翻译成用户侧错误码
+     * 把 file-service 的 HTTP 错误翻译成用户侧错误码
      */
     private BusinessException translate(FeignException e) {
         return switch (e.status()) {

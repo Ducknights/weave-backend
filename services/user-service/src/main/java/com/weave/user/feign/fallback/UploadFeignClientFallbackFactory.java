@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * upload-service 不可用时的兜底：直接 503，不返回空 URL。
+ * file-service 不可用时的兜底：直接 503，不返回空 URL。
  */
 @Slf4j
 @Component
@@ -21,7 +21,7 @@ public class UploadFeignClientFallbackFactory implements FallbackFactory<UploadF
     @Override
     public UploadFeignClient create(Throwable cause) {
         return request -> {
-            log.error("upload-service 调用失败，无法签发头像上传 URL", cause);
+            log.error("file-service 调用失败，无法签发头像上传 URL", cause);
             throw new BusinessException(UserApiStatus.AVATAR_UPLOAD_UNAVAILABLE);
         };
     }

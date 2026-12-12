@@ -34,7 +34,7 @@ import java.util.Map;
  * <p>
  * 分工：
  * <ul>
- *   <li>**签发**（对象 Key + 预签名 URL）委托给 upload-service——同一套 Key 规则只存在于那里；</li>
+ *   <li>**签发**（对象 Key + 预签名 URL）委托给 file-service——同一套 Key 规则只存在于那里；</li>
  *   <li>**登记**（{@code draft_upload_record}）、**验收**（stat + 归属/类型/大小）、**清理**留在本地。
  *       这样保存草稿的事务里没有跨服务调用，登记状态与草稿落库仍是同一次本地事务。</li>
  * </ul>
@@ -83,7 +83,7 @@ public class DraftUploadServiceImpl implements DraftUploadService {
             throw UploadErrors.translate(e, DraftApiStatus.INVALID_FILE_TYPE);
         }
         if (items == null || items.size() != normalizedTypes.size()) {
-            log.error("upload-service 返回数量不匹配: 期望={}, 实际={}",
+            log.error("file-service 返回数量不匹配: 期望={}, 实际={}",
                     normalizedTypes.size(), items == null ? 0 : items.size());
             throw new BusinessException(DraftApiStatus.UPLOAD_SERVICE_UNAVAILABLE);
         }

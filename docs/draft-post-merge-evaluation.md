@@ -1,7 +1,7 @@
 # draft-service 与 post-service 合并 · 难度 / 可行性 / 推荐度评估
 
-> **实施状态（后续更新）**：本评估推荐的 **B 方案（合并 + 单库 + 去 saga）已落地**，并与「上传控制面独立为 upload-service」一起完成。
-> 实施记录见 [upload-service.md](upload-service.md)，建库脚本见 [sql/content-single-db.sql](sql/content-single-db.sql)；本文保留为当时的评估结论。
+> **实施状态（后续更新）**：本评估推荐的 **B 方案（合并 + 单库 + 去 saga）已落地**，并与「上传控制面独立为 file-service」一起完成。
+> 实施记录见 [file-service.md](file-service.md)，建库脚本见 [sql/content-single-db.sql](sql/content-single-db.sql)；本文保留为当时的评估结论。
 
 > 评估对象：`services/draft-service`（草稿-审核-发布链路）与 `services/post-service`（已发布帖子读写与互动）
 > 评估方式：静态代码走查 + 配置/依赖对比 + 网关路由核对 + 前端契约核对 + **本地 MySQL 实际库结构探查**；未做运行时启动验证

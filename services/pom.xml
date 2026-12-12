@@ -19,7 +19,7 @@
         <module>chat-service</module>
         <module>search-service</module>
         <module>post-service</module>
-        <module>upload-service</module>
+        <module>file-service</module>
         <module>comment-service</module>
         <module>recommend-service</module>
         <module>rag-service</module>

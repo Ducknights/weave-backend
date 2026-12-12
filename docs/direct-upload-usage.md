@@ -4,7 +4,7 @@
 >
 > 两条直传链路：**小文件单次 PUT**（`/presign`）与 **大文件分片直传**（`/multipart/*`，默认 >16MB 走这条）；头像同样改为直传（`/api/user/avatar/presign` + `/confirm`）。
 >
-> 模块边界：`minio-spring-boot-starter` 只做 MinIO 原子操作（含分片 create/complete/abort）；`file-spring-boot-starter` 只做通用文件上传/下载/删除/预签名；**`upload-service`（独立服务）是直传签发的唯一入口**——对象 Key 布局、允许类型、大小上限、分片参数、presign 配额都在那里；内容服务（`post-service`，已合并原 draft-service）保留直传登记表、保存草稿时的 stat 校验与孤儿清理；头像的 confirm 校验在 user-service。前端 API 路径**保持不变**，`/api/draft/file/**` 仍打到内容服务，由它内部调用 upload-service 签发。
+> 模块边界：`minio-spring-boot-starter` 只做 MinIO 原子操作（含分片 create/complete/abort）；**`file-service`（独立服务）是全站文件的唯一控制面**——对象 Key 布局、允许类型、大小上限、分片参数、presign 配额，以及**所有资源的读 URL 签名**（`/api/file/url`、`/api/file/urls`）都在那里；内容服务（`post-service`，已合并原 draft-service）保留直传登记表、保存草稿时的 stat 校验与孤儿清理；头像的 confirm 校验在 user-service。原 `file-spring-boot-starter` 已删除。上传接口路径不变：`/api/draft/file/**` 仍打到内容服务，由它内部调用 file-service 签发；**读 URL 接口变了**：原 `/api/post/file/url`、`/api/user/avatar` 收归为 `/api/file/url(s)`。
 
 ## 1. 改动概览
 
@@ -12,10 +12,9 @@
 | --- | --- |
 | `minio-spring-boot-starter` | 只保留 `MinioClient` / `MinioAsyncClient` / `MinioUtil`（put/get/stat/预签名/分片）；`MinioConfig` 新增 `public-endpoint`、`region`；预签名使用公网地址，内部操作使用内网地址 |
 | `file-spring-boot-starter` | 新增通用文件门面 `FileService`（上传字节/流、下载、删除、预签名 URL）；不含压缩/类型策略，不依赖 Redis/Web |
-| `upload-service`（新） | 直传控制面：`/internal/file/presign`、`/internal/file/multipart/{init,parts,complete,abort}`、`/internal/file/policies`；对象 Key 与类型/大小/分片参数策略、presign 配额；**无数据库、不碰文件字节** |
-| `post-service`（内容服务） | 原 draft-service 已并入：草稿 CRUD、提交审核、审核通过即发布（同库同事务）；`/api/draft/file/presign` 与分片四接口对外契约不变，内部转发给 upload-service 签发；保留 `draft_upload_record` 登记表与每日清理任务 |
-| `user-service` | 新增头像直传 `POST /api/user/avatar/presign`、`/api/user/avatar/confirm`；头像规格校验在 `AvatarUploadServiceImpl`，`FileUrlService` 负责头像 URL 缓存 |
-| `post-service` | 新增 `FileUrlService` 负责帖子资源 URL 缓存；增加 `minio.public-endpoint` |
+| `file-service`（新） | 文件控制面：写路径 `/internal/file/presign`、`/internal/file/multipart/{init,parts,complete,abort}`、`/internal/file/policies`；读路径 `/api/file/url`、`/api/file/urls`（经网关，需登录）；对象 Key 与类型/大小/分片参数策略、presign 配额、读 URL 缓存；**无数据库、不碰文件字节** |
+| `post-service`（内容服务） | 原 draft-service 已并入：草稿 CRUD、提交审核、审核通过即发布（同库同事务）；`/api/draft/file/presign` 与分片四接口对外契约不变，内部转发给 file-service 签发；保留 `draft_upload_record` 登记表与每日清理任务；**原 `/api/post/file/url` 已删除** |
+| `user-service` | 新增头像直传 `POST /api/user/avatar/presign`、`/api/user/avatar/confirm`；头像规格校验在 `AvatarUploadServiceImpl`；**原 `/api/user/avatar`、`/api/user/avatar/batch` 两个读 URL 接口已删除** |
 | 前端 | 新增直传 API（单次 + 分片）、上传工具（进度/取消/重试/ETag）、图片压缩工具；头像改走直传；**旧 multipart 接口已删除，压缩完全前置到浏览器** |
 
 ## 2. 数据库变更
@@ -29,11 +28,11 @@
 ## 3. 配置
 
 同一个 `weave.file.direct-upload` 前缀由两个服务分别绑定：
-**upload-service 绑签发侧字段**（类型白名单、大小上限、分片参数、有效期），
+**file-service 绑签发侧字段**（类型白名单、大小上限、分片参数、有效期），
 **内容服务绑验收侧字段**（key-prefix、大小上限、允许类型、retention、cleanup-cron）。
 两边都改了才是完整的一次改配置：签发上限与验收上限必须一致，且验收上限不能大于签发上限。
 
-`upload-service` 的 `application.yml`：
+`file-service` 的 `application.yml`：
 
 ```yaml
 minio:
@@ -83,7 +82,7 @@ weave:
       cleanup-cron: "0 0 4 * * ?"
 ```
 
-`user-service` 的 `application.yml` 增加头像验收配置（签发配置在 upload-service）：
+`user-service` 的 `application.yml` 增加头像验收配置（签发配置在 file-service）：
 
 ```yaml
 weave:
@@ -96,19 +95,19 @@ weave:
       allowed-types: image/jpeg,image/png,image/webp,image/gif
 ```
 
-- `public-endpoint` 是**浏览器**访问 MinIO 的地址，只有 upload-service 需要配（它负责签发）。本地 MinIO 在 Docker 中映射到主机 `9000` 端口时，填 `http://localhost:9000` 即可。
+- `public-endpoint` 是**浏览器**访问 MinIO 的地址，只有 file-service 需要配（它负责签发）。本地 MinIO 在 Docker 中映射到主机 `9000` 端口时，填 `http://localhost:9000` 即可。
 - `region` 默认 `us-east-1`。显式配置后预签名不再请求 `GetBucketLocation`；如果 MinIO 容器设置了 `MINIO_REGION`，这里要保持一致。
 - 上传大视频时，如果网络较慢，可把 `presign-expiry` 调到 `30m`（上限 7 天）。分片 URL 是按批现签的，调大意味着"一批分片可以传更久"。
 - 用手机/局域网调试时，把 `public-endpoint` 改成主机的局域网 IP（如 `http://192.168.1.10:9000`），不要用 `localhost`。
 - 生产环境建议独立子域 + HTTPS（如 `https://files.example.com`），并通过环境变量 `MINIO_PUBLIC_ENDPOINT` 注入。
-- `/internal/file/**` 需要 `weave.internal.secret`：内容服务/用户服务的 Feign 客户端会自动带上 `X-Internal-Secret` 头；未配置密钥时 upload-service 放行并打印警告（仅限本地开发）。
+- `/internal/file/**` 需要 `weave.internal.secret`：内容服务/用户服务的 Feign 客户端会自动带上 `X-Internal-Secret` 头；未配置密钥时 file-service 放行并打印警告（仅限本地开发）。
 - **想放开 webp/gif/webm/mov 只需改配置**：签发侧的扩展名映射已覆盖 `webp`/`gif`/`webm`/`mov`（旧实现只映射 jpg/png/mp4，导致这几种"类型校验通过却推不出扩展名"被拒）。把两个服务配置里的 `allowed-image-types` / `allowed-video-types` 一起放宽即可，无需改代码。
 
 ## 4. MinIO CORS
 
 前端页面与 MinIO 不同源（例如页面在 `http://localhost:5173` 或 `http://localhost`，MinIO 在 `http://localhost:9000`），上传会触发 CORS 预检。
 
-先确认桶存在（内容服务与 upload-service 默认使用 `post` 桶）：
+先确认桶存在（内容服务与 file-service 默认使用 `post` 桶）：
 
 ```bash
 mc alias set local http://localhost:9000 minioadmin minioadmin
@@ -318,7 +317,45 @@ POST /api/user/avatar/confirm
 - `confirm` 校验归属（必须 `avatar/{当前userId}/`）、存在性（404 `AVATAR_NOT_UPLOADED`）、大小（`max-size`）与类型白名单，通过后写入 `user_info.avatar` 并返回最终路径。
 - 换头像时会删除**同一用户前缀下**的旧头像；历史头像（根路径 UUID）与默认头像不动。
 - 头像不走分片：体积小，单次 PUT 足够。
-- 读取仍是 `GET /api/user/avatar?path=...`（单个，`data` 为 URL 字符串）与 `POST /api/user/avatar/batch`（批量，返回 `path -> url`）。前端 `user.ts` 已对齐这两个路径，去掉了历史的 `/avatar/url(s)` 漂移。
+- 读取改走统一的文件服务：`GET /api/file/url?key=avatar/1001/8f2c...e1.jpg`（单个，`data` 为 URL 字符串）与 `POST /api/file/urls`（批量，`{ "keys": [...], "expiry": 3600 }`，返回 `key -> url`）。原 `GET /api/user/avatar?path=` 与 `POST /api/user/avatar/batch` 已删除。
+
+### 5.6 读取资源（统一的读 URL 接口）
+
+所有资源（帖子图片/视频、头像、历史根路径 UUID 对象）的读 URL 都由 **file-service** 签发，
+前端不再区分 `/api/post/file/url` 与 `/api/user/avatar`。
+
+**单个**
+
+```http
+GET /api/file/url?key=res/1001/202609/6f1c....jpg&expiry=3600
+Authorization: Bearer <access_token>
+```
+
+```json
+{ "code": 200, "msg": "成功", "data": "http://localhost:9000/post/res/1001/202609/6f1c....jpg?X-Amz-Algorithm=..." }
+```
+
+**批量（列表页用这个，一页只调一次）**
+
+```http
+POST /api/file/urls
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "keys": ["res/1001/.../a.jpg", "avatar/1001/b.jpg"], "expiry": 3600 }
+```
+
+```json
+{ "code": 200, "msg": "成功", "data": { "res/1001/.../a.jpg": "http://...", "avatar/1001/b.jpg": "http://..." } }
+```
+
+- `expiry` 由服务端夹紧到 `[60, 86400]` 秒，默认 3600；传 0/负数/超大值都不会生效。
+- 单个 Key 签名失败不会影响整批：该 Key 的值为 `null`，前端按占位图处理。
+- 同一 Key + 同一 `expiry` 在缓存 TTL（300s）内返回**同一个 URL**，浏览器缓存才有效；
+  缓存 key 包含 `expiry`，所以先要 7 天再要 1 小时不会拿到同一个长链接。
+- 接口需要登录，但**不做按 Key 的归属校验**：读路径本身就是看别人的头像和帖子图片，
+  按 Key 里的 userId 校验 owner 会把正常浏览挡掉；Key 中的 UUID 段充当能力令牌。
+- 网关路由：`Path=/api/file/**` → `lb://file-service`。
 
 ## 6. 前端封装
 
@@ -407,9 +444,9 @@ curl -i -X OPTIONS "<uploadUrl>" \
 
 ## 9. 回滚
 
-- 直传对象仍可通过 `GET /api/post/file/url` 读取，无需数据迁移；已存在的旧对象继续可读。
-- 若要关闭直传：在 **upload-service** 配 `weave.file.direct-upload.enabled=false`（草稿）或 `weave.file.avatar-upload.enabled=false`（头像），presign 与分片接口返回 503；内容服务/用户服务会把它翻译成 `UPLOAD_DISABLED` / `AVATAR_UPLOAD_DISABLED`。
-- 若要回滚到「签名本地化」（不部署 upload-service）：把内容服务/用户服务的 Feign 客户端换成本地实现即可——`UploadSignService` 的接口与实现仍是分层的，见 [upload-service.md](upload-service.md) §6。
+- 对象仍可通过 `GET /api/file/url?key=...` 读取，无需数据迁移；已存在的旧对象（根路径 UUID）继续可读。
+- 若要关闭直传：在 **file-service** 配 `weave.file.direct-upload.enabled=false`（草稿）或 `weave.file.avatar-upload.enabled=false`（头像），presign 与分片接口返回 503；内容服务/用户服务会把它翻译成 `UPLOAD_DISABLED` / `AVATAR_UPLOAD_DISABLED`。
+- ⚠️ **读路径已收归 file-service，不能再靠"本地签名"兜底**：file-service 不可用时全站图片/视频都取不到 URL（连已发布内容也受影响）。回滚到本地签名需要恢复 post/user 各自实现，见 [file-service.md](file-service.md) §7。
 - ⚠️ **服务端中转上传（`POST /api/draft/file`、`POST /api/user/avatar/upload`）及其压缩逻辑
   （`DraftMultipartUploadService`、`ImageCompressUtil`、`AvatarCompressUtil`）已删除**。
   工作区不是 git 仓库，无法用版本控制回退；如需恢复，只能按本文档 §5 的接口约定重写，
