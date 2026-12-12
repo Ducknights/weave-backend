@@ -317,7 +317,7 @@ POST /api/user/avatar/confirm
 - `confirm` 校验归属（必须 `avatar/{当前userId}/`）、存在性（404 `AVATAR_NOT_UPLOADED`）、大小（`max-size`）与类型白名单，通过后写入 `user_info.avatar` 并返回最终路径。
 - 换头像时会删除**同一用户前缀下**的旧头像；历史头像（根路径 UUID）与默认头像不动。
 - 头像不走分片：体积小，单次 PUT 足够。
-- 读取改走统一的文件服务：`GET /api/file/url?key=avatar/1001/8f2c...e1.jpg`（单个，`data` 为 URL 字符串）与 `POST /api/file/urls`（批量，`{ "keys": [...], "expiry": 3600 }`，返回 `key -> url`）。原 `GET /api/user/avatar?path=` 与 `POST /api/user/avatar/batch` 已删除。
+- 读取改走统一的文件服务：`GET /api/file/url?key=avatar/1001/8f2c...e1.jpg`（单个，`data` 为 URL 字符串）与 `POST /api/file/urls`（批量，`{ "keys": [...] }`，返回 `key -> url`）。原 `GET /api/user/avatar?path=` 与 `POST /api/user/avatar/batch` 已删除。
 
 ### 5.6 读取资源（统一的读 URL 接口）
 
@@ -327,7 +327,7 @@ POST /api/user/avatar/confirm
 **单个**
 
 ```http
-GET /api/file/url?key=res/1001/202609/6f1c....jpg&expiry=3600
+GET /api/file/url?key=res/1001/202609/6f1c....jpg
 Authorization: Bearer <access_token>
 ```
 
@@ -342,17 +342,16 @@ POST /api/file/urls
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
-{ "keys": ["res/1001/.../a.jpg", "avatar/1001/b.jpg"], "expiry": 3600 }
+{ "keys": ["res/1001/.../a.jpg", "avatar/1001/b.jpg"] }
 ```
 
 ```json
 { "code": 200, "msg": "成功", "data": { "res/1001/.../a.jpg": "http://...", "avatar/1001/b.jpg": "http://..." } }
 ```
 
-- `expiry` 由服务端夹紧到 `[60, 86400]` 秒，默认 3600；传 0/负数/超大值都不会生效。
+- **有效期由服务端固定 3600 秒**，接口没有 `expiry` 参数；老前端继续传会被忽略（不会 400）。
 - 单个 Key 签名失败不会影响整批：该 Key 的值为 `null`，前端按占位图处理。
-- 同一 Key + 同一 `expiry` 在缓存 TTL（300s）内返回**同一个 URL**，浏览器缓存才有效；
-  缓存 key 包含 `expiry`，所以先要 7 天再要 1 小时不会拿到同一个长链接。
+- 同一 Key 在缓存 TTL（300s）内返回**同一个 URL**，浏览器缓存才有效；缓存 key 只有对象 Key。
 - 接口需要登录，但**不做按 Key 的归属校验**：读路径本身就是看别人的头像和帖子图片，
   按 Key 里的 userId 校验 owner 会把正常浏览挡掉；Key 中的 UUID 段充当能力令牌。
 - 网关路由：`Path=/api/file/**` → `lb://file-service`。

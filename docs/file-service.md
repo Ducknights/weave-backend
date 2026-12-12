@@ -45,7 +45,7 @@
 | file-service 挂掉 | 只有"申请上传 URL"失败 | **全站图片/视频取不到 URL（含已发布内容）** |
 | 签名位置 | post/user 各自本地签名 | 只有 file-service |
 | 模块数 | 多一个 `file-spring-boot-starter` | 少一个模块 |
-| URL 稳定性 | Redis 缓存按 objectName | Redis 缓存按 `key:expiry`（修掉了 expiry 不进 key 的老问题） |
+| URL 稳定性 | Redis 缓存按 objectName | Redis 缓存按对象 Key；有效期改为服务端固定 3600s |
 
 结论：这是一次**用读路径可用性换一致性**的取舍。要接住这个风险，file-service 必须按读路径标准部署
 （≥2 副本、读 URL 走 Redis、网关单独配超时/降级），不能像纯上传控制面那样"挂了也不影响主流程"。
@@ -92,15 +92,17 @@ DTO 放在 `common-spring-boot-starter` 的 `com.weave.model.model.dto.file`（r
 
 | 方法 | 路径 | 入参 | 出参 |
 | --- | --- | --- | --- |
-| GET | `/api/file/url` | `key`（对象 Key）、`expiry`（可选，秒） | `ApiResult<String>` |
-| POST | `/api/file/urls` | `FileUrlBatchRequest(keys[], expiry)` | `ApiResult<Map<String,String>>` |
+| GET | `/api/file/url` | `key`（对象 Key） | `ApiResult<String>` |
+| POST | `/api/file/urls` | `FileUrlBatchRequest(keys[])` | `ApiResult<Map<String,String>>` |
 
 - 需要登录（不在网关白名单）；**不做按 Key 的归属校验**——读路径就是看别人的头像/帖子图片，
   按 Key 里的 userId 校验 owner 会挡掉正常浏览，UUID 段本身充当能力令牌。
-- `expiry` 服务端夹紧到 `[60, 86400]`，默认 3600。
-- 缓存：`@RedisCacheable(CacheKey.FILE_URL, key = "#key + ':' + #expiry", expire = 300, isRandom = false)`，
-  TTL 固定 300s 且小于最小 expiry，保证"缓存里的 URL 一定还在有效期内"；
-  key 带 expiry 修掉了原来"先申请 7 天再申请 1 小时会拿到同一个长链接"的问题。
+- **有效期是服务端固定策略**：`FileUrlCacheService.URL_EXPIRY_SECONDS = 3600`，接口上没有 `expiry` 参数。
+  预签名 URL 是短期能力凭证，让调用方决定时长等于把"能外传多久"的控制权交出去；老前端若继续传 `expiry`，
+  会被静默忽略（不是 400）。
+- 缓存：`@RedisCacheable(CacheKey.FILE_URL, key = "#key", expire = 300, isRandom = false)`，
+  **key 只有对象 Key**。TTL 300s < URL 有效期 3600s，保证缓存里的 URL 一定还在有效期内。
+  （早期版本把 `expiry` 拼进 key 且允许客户端传值，等于让客户端用 `60/61/62…` 制造任意多条缓存条目，已改掉。）
 - 批量里单个 Key 失败不拖垮整批（该 Key 值为 `null`）；空 Key 过滤；非法 Key（绝对路径 / `..` / 带协议）直接 400。
 
 错误映射（调用方侧）：
@@ -160,7 +162,8 @@ DTO 放在 `common-spring-boot-starter` 的 `com.weave.model.model.dto.file`（r
 
 - [x] `mvn -DskipTests install` 全模块编译通过。
 - [x] `file-service`：`UploadPolicyTest` 7/7（Key 形状、webp 扩展名、类型/大小分档、有效期钳制、头像无月份段）。
-- [x] `file-service`：`FileUrlCacheAspectTest` 3/3（切面真的被代理 → 未命中只签名一次并写缓存、缓存 key 含 expiry、命中不再调 MinIO）。
+- [x] `file-service`：`FileUrlCacheAspectTest` 3/3（切面真的被代理 → 未命中只签名一次并写缓存、缓存 key 不含 expiry、命中不再调 MinIO）。
+- [x] `file-service`：`FileUrlControllerTest` 2/2（客户端传 `expiry` 被忽略，GET/POST 都到不了服务层）。
 - [x] `post-service`：`DraftUploadServiceImplTest` 13/13、`DraftChunkedUploadServiceImplTest` 11/11、`PostCommandServiceImplTest` 30/30、`PostQueryServiceImplTest` 22/22。
 - [x] `user-service`：`AvatarUploadServiceImplTest` 10/10。
 - [x] `weave-post` 已建三张草稿表，列名与实体一致（`title`/`updated_time`/`status tinyint`）。
@@ -175,9 +178,9 @@ DTO 放在 `common-spring-boot-starter` 的 `com.weave.model.model.dto.file`（r
 - [ ] 停掉 file-service 后 presign 返回 503 `UPLOAD_SERVICE_UNAVAILABLE`。
 - [ ] **读路径依赖验证**：停掉 file-service 后 `GET /api/file/url` 不可用（预期行为，这是 D3 反转的代价），
       确认网关有超时/降级提示，且前端有占位图兜底。
-- [ ] `GET /api/file/url?key=...` 返回可访问 URL；`expiry=0` / `expiry=999999` 被夹紧到 60 / 86400。
+- [ ] `GET /api/file/url?key=...` 返回可访问 URL；带上 `&expiry=999999` 仍是 1 小时有效期（客户端无法延长）。
 - [ ] `POST /api/file/urls` 一次拿回整页 Key；重复 Key 去重；空数组返回 `{}`。
-- [ ] 同一 Key + 同一 expiry 连续调用两次返回**同一个 URL**；换 expiry 则 URL 不同（验证缓存 key 带 expiry）。
+- [ ] 同一 Key 连续调用两次返回**同一个 URL**（验证缓存命中）。
 - [ ] 原 `/api/post/file/url`、`/api/user/avatar`、`/api/user/avatar/batch` 返回 404。
 - [ ] 非法 Key（`/etc/passwd`、`a/../b`、`http://x/y`）返回 400。
 - [ ] `POST /api/draft/file/multipart/init` 传 2MB 视频返回 `MULTIPART_NOT_REQUIRED`。

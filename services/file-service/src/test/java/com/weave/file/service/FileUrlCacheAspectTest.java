@@ -13,7 +13,6 @@ import org.redisson.api.RedissonClient;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.time.Duration;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,11 +29,12 @@ import static org.mockito.Mockito.when;
  * 验证 {@link FileUrlCacheService} 上的 {@code @RedisCacheable} 真的生效。
  * <p>
  * 不依赖真实 Redis / MinIO：用 {@link AspectJProxyFactory} 把切面织进代理，
- * Redis 与 MinIO 都是 mock。它盯的是三件容易悄悄坏掉的事：
+ * Redis 与 MinIO 都是 mock。它盯的是四件容易悄悄坏掉的事：
  * <ol>
  *   <li>注解被代理（不是同类内部调用，否则 AOP 直接失效、每次都重新签名）；</li>
- *   <li>SpEL {@code #key + ':' + #expiry} 能解析出参数名并拼进缓存 key（依赖 {@code -parameters}）；</li>
- *   <li>缓存命中时不再调用 MinIO。</li>
+ *   <li>SpEL {@code #key} 能解析出参数名（依赖编译期 {@code -parameters}）；</li>
+ *   <li>缓存 key 只有对象 Key，<b>不含有效期</b>（有效期是服务端常量，不该让它污染 key 空间）；</li>
+ *   <li>命中缓存时不再调用 MinIO。</li>
  * </ol>
  */
 class FileUrlCacheAspectTest {
@@ -63,19 +63,26 @@ class FileUrlCacheAspectTest {
     }
 
     @Test
-    @DisplayName("未命中：签名一次并把结果写进缓存，key 里同时含对象 Key 与 expiry")
-    void missSignsOnceAndCachesWithExpiryInKey() {
-        String url = proxy.sign(KEY, 3600);
+    @DisplayName("未命中：签名一次并把结果写进缓存，有效期用服务端常量")
+    void missSignsOnceWithServerSideExpiry() {
+        assertThat(proxy.sign(KEY)).isEqualTo(SIGNED);
 
-        assertThat(url).isEqualTo(SIGNED);
-        verify(minioUtil, times(1)).getPresignedUrl(KEY, 3600);
+        verify(minioUtil, times(1))
+                .getPresignedUrl(KEY, FileUrlCacheService.URL_EXPIRY_SECONDS);
+    }
+
+    @Test
+    @DisplayName("缓存 key 只有对象 Key，不含有效期")
+    void cacheKeyHasNoExpiry() {
+        proxy.sign(KEY);
 
         ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
         verify(redisUtil).set(keyCaptor.capture(), eq(SIGNED), any(Duration.class), eq(false));
-        assertThat(keyCaptor.getValue())
-                .as("缓存 key 必须带上 expiry，否则先要 7 天再要 1 小时会拿到同一个长链接")
-                .contains(KEY)
-                .contains("3600");
+        String cacheKey = keyCaptor.getValue();
+        assertThat(cacheKey).endsWith(KEY);
+        assertThat(cacheKey)
+                .as("有效期固定且由服务端决定；一旦进了 key，客户端就能靠传不同值制造缓存碎片")
+                .doesNotContain(String.valueOf(FileUrlCacheService.URL_EXPIRY_SECONDS));
     }
 
     @Test
@@ -83,22 +90,7 @@ class FileUrlCacheAspectTest {
     void hitSkipsSigning() {
         when(redisUtil.get(anyString(), any(com.fasterxml.jackson.databind.JavaType.class))).thenReturn(SIGNED);
 
-        assertThat(proxy.sign(KEY, 3600)).isEqualTo(SIGNED);
+        assertThat(proxy.sign(KEY)).isEqualTo(SIGNED);
         verifyNoInteractions(minioUtil);
-    }
-
-    @Test
-    @DisplayName("同一 Key 不同 expiry 落到不同缓存 key")
-    void differentExpiryProducesDifferentCacheKeys() {
-        proxy.sign(KEY, 3600);
-        proxy.sign(KEY, 86400);
-
-        ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(redisUtil, times(2)).set(keyCaptor.capture(), any(), any(Duration.class), eq(false));
-        List<String> keys = keyCaptor.getAllValues();
-        assertThat(keys).hasSize(2);
-        assertThat(keys.get(0)).isNotEqualTo(keys.get(1));
-        assertThat(keys.get(0)).endsWith("3600");
-        assertThat(keys.get(1)).endsWith("86400");
     }
 }
