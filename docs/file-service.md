@@ -160,6 +160,7 @@ DTO 放在 `common-spring-boot-starter` 的 `com.weave.model.model.dto.file`（r
 
 - [x] `mvn -DskipTests install` 全模块编译通过。
 - [x] `file-service`：`UploadPolicyTest` 7/7（Key 形状、webp 扩展名、类型/大小分档、有效期钳制、头像无月份段）。
+- [x] `file-service`：`FileUrlCacheAspectTest` 3/3（切面真的被代理 → 未命中只签名一次并写缓存、缓存 key 含 expiry、命中不再调 MinIO）。
 - [x] `post-service`：`DraftUploadServiceImplTest` 13/13、`DraftChunkedUploadServiceImplTest` 11/11、`PostCommandServiceImplTest` 30/30、`PostQueryServiceImplTest` 22/22。
 - [x] `user-service`：`AvatarUploadServiceImplTest` 10/10。
 - [x] `weave-post` 已建三张草稿表，列名与实体一致（`title`/`updated_time`/`status tinyint`）。
