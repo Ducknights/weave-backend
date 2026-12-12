@@ -1,9 +1,9 @@
 package com.weave.file.controller;
 
+import com.weave.file.model.dto.FileUrlBatchRequest;
 import com.weave.file.model.enums.UploadApiStatus;
 import com.weave.file.service.FileUrlService;
 import com.weave.model.model.ApiResult;
-import com.weave.model.model.dto.file.FileUrlBatchRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
