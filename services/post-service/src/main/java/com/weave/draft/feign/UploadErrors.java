@@ -5,7 +5,7 @@ import com.weave.draft.model.enums.DraftApiStatus;
 import feign.FeignException;
 
 /**
- * 把 upload-service 的 HTTP 错误翻译成草稿侧的业务错误码。
+ * 把 file-service 的 HTTP 错误翻译成草稿侧的业务错误码。
  * <p>
  * 内容服务已经在本地做过类型/大小/归属校验，所以这里的 4xx 大多是"本地配置与签发侧不一致"的信号，
  * 由调用方按接口语义决定 400 映射成哪个码（如 multipart/init 的 400 一般是未达分片阈值）。

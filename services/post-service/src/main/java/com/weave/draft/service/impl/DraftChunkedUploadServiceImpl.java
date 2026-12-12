@@ -37,7 +37,7 @@ import java.util.List;
 /**
  * 草稿资源分片直传服务实现（内容服务侧）。
  * <p>
- * 分片会话（create / parts / complete / abort）由 upload-service 负责，那里也是对象 Key 的唯一来源；
+ * 分片会话（create / parts / complete / abort）由 file-service 负责，那里也是对象 Key 的唯一来源；
  * 本服务保留「init 时登记 PENDING」「complete 后 stat 复核并删除不合规对象」「abort 时清登记」这些**数据面**动作。
  * 两条链路（单次 PUT 与分片）共用同一份登记表，因此清理任务只需要扫一张表。
  */

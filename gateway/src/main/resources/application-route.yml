@@ -19,6 +19,13 @@ spring:
           predicates:
             - Path=/api/post/**,/api/posts/**,/api/draft/**
 
+        # 文件服务：所有资源（帖子图片/视频、头像）的读 URL 签名都从这里签发
+        # 上传 URL 的签发是服务间调用（/internal/file/**），不经过网关
+        - id: file-service
+          uri: lb://file-service
+          predicates:
+            - Path=/api/file/**
+
         - id: club-service
           uri: lb://club-service
           predicates:

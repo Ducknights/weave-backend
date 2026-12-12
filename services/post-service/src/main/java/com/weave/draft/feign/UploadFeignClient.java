@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import java.util.List;
 
 /**
- * 调用 upload-service 的签发接口。
+ * 调用 file-service 的签发接口。
  * <p>
  * 只有「签发」走这里；归属校验、登记表、孤儿清理、保存草稿时的 stat 校验都在本服务本地完成，
  * 因此 saveDraft 的事务里不会有跨服务调用。
  */
-@FeignClient(name = "upload-service",
+@FeignClient(name = "file-service",
         path = "/internal/file",
         configuration = UploadFeignConfig.class,
         fallbackFactory = UploadFeignClientFallbackFactory.class)

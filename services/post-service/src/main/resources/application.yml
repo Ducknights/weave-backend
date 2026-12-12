@@ -79,9 +79,9 @@ weave:
     secret: ${JWT_SECRET}
   file:
     # 注意：同一个 `weave.file.direct-upload` 前缀被两个服务分别绑定
-    #   - upload-service：签发侧（类型白名单、大小上限、分片参数）——唯一签发真相
+    #   - file-service：签发侧（类型白名单、大小上限、分片参数）——唯一签发真相
     #   - 本服务（内容服务）：验收侧（保存草稿时校验归属/存在/大小/类型）+ 登记表 + 清理任务
-    # 这里的上限必须 ≤ upload-service 的签发上限，改配置时两边同步。
+    # 这里的上限必须 ≤ file-service 的签发上限，改配置时两边同步。
     direct-upload:
       # 直传对象 Key 前缀：res/{userId}/{yyyyMM}/{uuid}.{ext}
       key-prefix: res/

@@ -5,7 +5,6 @@ import com.weave.user.model.dto.AvatarPresignDto;
 import com.weave.user.model.vo.AvatarPresignVo;
 import com.weave.user.model.vo.UserInfoVo;
 import com.weave.user.service.AvatarUploadService;
-import com.weave.user.service.FileUrlService;
 import com.weave.user.service.UserInfoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -29,7 +28,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class UserInfoController {
 
-    private final FileUrlService fileUrlService;
     private final UserInfoService userInfoService;
     private final AvatarUploadService avatarUploadService;
 
@@ -118,30 +116,9 @@ public class UserInfoController {
     }
 
     /**
-     * 获取文件预签名URL
-     * @param path 文件路径
-     * @param expiry 有效期（秒），默认3600秒
-     * @return 预签名URL
+     * 头像读 URL 已迁移到 file-service：{@code GET /api/file/url?key=avatar/...}
+     * 这里只保留 confirm 之后的写入逻辑。
      */
-    @GetMapping("/avatar")
-    public ResponseEntity<ApiResult<String>> getFileUrl(
-            @RequestParam String path,
-            @RequestParam(defaultValue = "3600") int expiry) {
-
-        String url = fileUrlService.getFileUrl(path, expiry);
-        return ResponseEntity.ok(UserApiStatus.GET_SUCCESS.response(url));
-    }
-
-    /**
-     * 获取文件预签名URL
-     * @param paths 文件路径列表
-     * @return 预签名URL列表
-     */
-    @PostMapping("/avatar/batch")
-    public ResponseEntity<ApiResult<Map<String, String>>> getFileUrls(@RequestBody List<String> paths) {
-        Map<String, String> urls = fileUrlService.getFileUrls(paths, 3600);
-        return ResponseEntity.ok(UserApiStatus.GET_SUCCESS.response(urls));
-    }
 
     @GetMapping("/health")
     public ResponseEntity<String> healthCheck() {
