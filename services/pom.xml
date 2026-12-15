@@ -16,7 +16,7 @@
         <module>club-service</module>
         <module>captcha-service</module>
         <module>user-service</module>
-        <module>chat-service</module>
+        <module>message-service</module>
         <module>search-service</module>
         <module>post-service</module>
         <module>file-service</module>
