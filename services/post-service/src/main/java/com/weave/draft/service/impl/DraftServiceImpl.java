@@ -17,8 +17,11 @@ import com.weave.draft.service.DraftService;
 import com.weave.draft.service.DraftStateMachineService;
 import com.weave.draft.service.DraftUploadService;
 import com.weave.model.model.dto.DraftPublishMessageDto;
+import com.weave.model.model.dto.NotificationMessageDto;
+import com.weave.model.util.AfterCommit;
 import com.weave.model.util.CacheKeyUtil;
 import com.weave.post.service.PostCommandService;
+import com.weave.rabbitmq.util.MQUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.redisson.api.RLock;
@@ -45,6 +48,7 @@ public class DraftServiceImpl extends ServiceImpl<DraftMapper, Draft> implements
     private final DraftUploadService draftUploadService;
     private final PostCommandService postCommandService;
     private final RedissonClient redissonClient;
+    private final MQUtil mqUtil;
 
     /** 草稿领取锁的前缀：锁存在即表示该草稿已被审核员领取 */
     private static final String CLAIM_LOCK_PREFIX = "draft:claim:";
@@ -169,6 +173,9 @@ public class DraftServiceImpl extends ServiceImpl<DraftMapper, Draft> implements
         draftMapper.updateById(draft);
         // 释放领取锁，避免草稿重回待审核时被这条残留的锁挡住（锁由其他线程持有，需强制释放）
         getClaimLock(draft.getDraftId()).forceUnlock();
+        sendAuditNotification(draft,
+                "你的投稿《" + safeTitle(draft) + "》已通过审核并发布",
+                "{\"draftId\":" + draft.getDraftId() + ",\"postId\":" + postId + "}");
         log.info("草稿审核通过并已发布: draftId={}, postId={}, userId={}",
                 draftId, postId, draft.getUserId());
     }
@@ -186,6 +193,38 @@ public class DraftServiceImpl extends ServiceImpl<DraftMapper, Draft> implements
         draftMapper.updateById(draft);
         // 释放领取锁，允许该草稿重新进入领取流程（锁由其他线程持有，需强制释放）
         getClaimLock(draft.getDraftId()).forceUnlock();
+        String content = "你的投稿《" + safeTitle(draft) + "》已被驳回"
+                + (StringUtils.hasText(draft.getReviewRemark()) ? "：" + draft.getReviewRemark() : "");
+        sendAuditNotification(draft, content, "{\"draftId\":" + draft.getDraftId() + "}");
+    }
+
+    /**
+     * 发送审核结果通知。
+     * <p>
+     * 事务提交后再发：审核通过是"状态机 + 发帖 + 归档"同一事务，
+     * 万一回滚，通知不能先跑到用户那里。
+     */
+    private void sendAuditNotification(Draft draft, String content, String payload) {
+        if (draft == null || draft.getUserId() == null) {
+            return;
+        }
+        NotificationMessageDto message = NotificationMessageDto.builder()
+                .userId(draft.getUserId())
+                .type("AUDIT")
+                .bizType("DRAFT")
+                .bizId(draft.getDraftId())
+                .title(draft.getTitle())
+                .content(content)
+                .payload(payload)
+                .build();
+        AfterCommit.run(() -> mqUtil.sendNotification(message));
+    }
+
+    /**
+     * 标题可能为空（用户只填了正文），文案里给个兜底
+     */
+    private String safeTitle(Draft draft) {
+        return StringUtils.hasText(draft.getTitle()) ? draft.getTitle() : "无标题投稿";
     }
 
     /**

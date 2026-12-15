@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("message")
+@TableName("im_message")
 @Builder
 public class Message {
     @TableId(type = IdType.AUTO)

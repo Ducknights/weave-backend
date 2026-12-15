@@ -17,6 +17,17 @@ spring:
       uri: ${MONGODB_URI}
       database: ${MONGODB_DATABASE}
       auto-index-creation: true
+  # RabbitMQ：评论落库后发 post.action（评论数）与通知消息
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 server:
   port: 4400

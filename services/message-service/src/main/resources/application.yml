@@ -2,7 +2,7 @@ spring:
   profiles:
     active: dev
   application:
-    name: chat-service
+    name: message-service
   cloud:
     nacos:
       server-addr: ${NACOS_SERVER_ADDR}
@@ -35,12 +35,10 @@ spring:
     publisher-returns: true # 发送返回
     template:
       mandatory: true # 消息路由失败时返回给生产者
-    listener:
-      simple:
-        acknowledge-mode: manual # 手动确认
-        retry:
-          enabled: true # 开启重试
-          max-attempts: 3 # 最大重试次数
+    # 注意：rabbitmq starter 自定义了 rabbitListenerContainerFactory，
+    # Boot 的 spring.rabbitmq.listener.simple.* 不会应用到它上面，
+    # 因此这里不再配置 acknowledge-mode。
+    # 需要手动 ACK 的消费者（通知落库）在 RabbitListenerConfig 里用独立工厂显式指定。
 
 server:
   port: 4300

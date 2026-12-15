@@ -204,6 +204,27 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(postActionDlq3).to(dlxExchange).with(MQueue.POST_ACTION_DLQ_ROUTING_KEY);
     }
 
+    // 帖子行为队列 4：只给通知用，与计数 / 推荐 / 我的点赞互不影响
+    @Bean
+    public Queue postActionQueue4() {
+        return durableQueueWithDlq(MQueue.POST_ACTION_QUEUE_4, MQueue.POST_ACTION_DLQ_ROUTING_KEY);
+    }
+
+    @Bean
+    public Binding postActionBinding4(Queue postActionQueue4, TopicExchange topicExchange) {
+        return BindingBuilder.bind(postActionQueue4).to(topicExchange).with(MQueue.POST_ACTION_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue postActionDlq4() {
+        return QueueBuilder.durable(MQueue.POST_ACTION_DLQ_4).build();
+    }
+
+    @Bean
+    public Binding postActionDlqBinding4(Queue postActionDlq4, TopicExchange dlxExchange) {
+        return BindingBuilder.bind(postActionDlq4).to(dlxExchange).with(MQueue.POST_ACTION_DLQ_ROUTING_KEY);
+    }
+
     // 帖子同步队列
 
     @Bean
@@ -247,15 +268,42 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(postCacheDlq).to(dlxExchange).with(MQueue.POST_CACHE_DLQ_ROUTING_KEY);
     }
 
-    // 聊天推送队列
+    // 推送交换机（私信 + 通知共用）
+    // fanout 广播：每个持有长连接的实例各有一条匿名队列，
+    // 队列由 message-service 自己声明（PushQueueConfig），这里只声明交换机。
     @Bean
-    public Queue messagePushQueue() {
-        return durableQueue(MQueue.CHAT_PUSH_QUEUE);
+    public FanoutExchange pushExchange() {
+        return new FanoutExchange(MQueue.PUSH_EXCHANGE);
+    }
+
+    // 通知落库队列：单点消费，带死信
+    @Bean
+    public TopicExchange notificationExchange() {
+        return new TopicExchange(MQueue.NOTIFICATION_EXCHANGE);
     }
 
     @Bean
-    public Binding messagePushBinding(Queue messagePushQueue, TopicExchange topicExchange) {
-        return BindingBuilder.bind(messagePushQueue).to(topicExchange).with(MQueue.CHAT_PUSH_ROUTING_KEY);
+    public Queue notificationCreateQueue() {
+        return durableQueueWithDlq(MQueue.NOTIFICATION_CREATE_QUEUE, MQueue.NOTIFICATION_CREATE_DLQ_ROUTING_KEY);
+    }
+
+    @Bean
+    public Binding notificationCreateBinding(Queue notificationCreateQueue, TopicExchange notificationExchange) {
+        return BindingBuilder.bind(notificationCreateQueue)
+                .to(notificationExchange)
+                .with(MQueue.NOTIFICATION_CREATE_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue notificationCreateDlq() {
+        return QueueBuilder.durable(MQueue.NOTIFICATION_CREATE_DLQ).build();
+    }
+
+    @Bean
+    public Binding notificationCreateDlqBinding(Queue notificationCreateDlq, TopicExchange dlxExchange) {
+        return BindingBuilder.bind(notificationCreateDlq)
+                .to(dlxExchange)
+                .with(MQueue.NOTIFICATION_CREATE_DLQ_ROUTING_KEY);
     }
 
     // 异步缓存队列

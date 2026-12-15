@@ -78,6 +78,12 @@
             <groupId>org.example</groupId>
             <artifactId>security-spring-boot-starter</artifactId>
         </dependency>
+        <!-- RabbitMQ：本次新增。评论需要发 post.action（补上此前断掉的评论数链路）
+             以及通知消息 -->
+        <dependency>
+            <groupId>org.example</groupId>
+            <artifactId>rabbitmq-spring-boot-starter</artifactId>
+        </dependency>
 
         <!-- 测试 -->
         <dependency>

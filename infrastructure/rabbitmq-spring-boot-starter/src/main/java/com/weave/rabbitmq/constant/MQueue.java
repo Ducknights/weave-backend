@@ -36,9 +36,11 @@ public class MQueue {
     public static final String POST_ACTION_QUEUE_1 = "post_action_queue_1";
     public static final String POST_ACTION_QUEUE_2 = "post_action_queue_2";
     public static final String POST_ACTION_QUEUE_3 = "post_action_queue_3";
+    public static final String POST_ACTION_QUEUE_4 = "post_action_queue_4";
     public static final String POST_ACTION_DLQ_1 = "post_action_queue_1_dlq";
     public static final String POST_ACTION_DLQ_2 = "post_action_queue_2_dlq";
     public static final String POST_ACTION_DLQ_3 = "post_action_queue_3_dlq";
+    public static final String POST_ACTION_DLQ_4 = "post_action_queue_4_dlq";
     public static final String POST_ACTION_DLQ_ROUTING_KEY = "post.action.dlq";
 
     // 帖子同步相关队列
@@ -53,9 +55,17 @@ public class MQueue {
     public static final String POST_CACHE_DLQ = "post_cache_queue_dlq";
     public static final String POST_CACHE_DLQ_ROUTING_KEY = "post.cache.dlq";
 
-    // 聊天相关队列（无需死信队列）
-    public static final String CHAT_PUSH_ROUTING_KEY = "chat.push";
-    public static final String CHAT_PUSH_QUEUE = "chat_push_queue";
+    // 推送交换机（fanout 广播：每个持有长连接的实例各绑一条匿名队列）
+    // 私信与通知共用这一条管道 —— 长连接只有一条，PushService 也只有一个，
+    // 域之间的差异由消息里的 event 字段区分，不需要两个交换机。
+    public static final String PUSH_EXCHANGE = "push.exchange";
+
+    // 通知：落库队列（单点消费，带死信）
+    public static final String NOTIFICATION_EXCHANGE = "notification.exchange";
+    public static final String NOTIFICATION_CREATE_ROUTING_KEY = "notification.create";
+    public static final String NOTIFICATION_CREATE_QUEUE = "notification_create_queue";
+    public static final String NOTIFICATION_CREATE_DLQ = "notification_create_queue_dlq";
+    public static final String NOTIFICATION_CREATE_DLQ_ROUTING_KEY = "notification.create.dlq";
 
     // 异步缓存(无需死信队列)
     public static final String ASYNC_CACHE_ROUTING_KEY = "async.cache";

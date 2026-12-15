@@ -17,12 +17,9 @@ public class UserInfoFeignFallbackFactory implements FallbackFactory<UserInfoFei
     @Override
     public UserInfoFeign create(Throwable cause) {
         log.error("UserInfoFeign 熔断: {}", cause.getMessage());
-        return new UserInfoFeign() {
-            @Override
-            public Map<Long, UserBriefDto> getUserInfosByIds(Set<Long> userIds) {
-                log.warn("UserInfoFeign.getUserInfosByIds 降级: ids.size={}", userIds != null ? userIds.size() : 0);
-                return Collections.emptyMap();
-            }
+        return userIds -> {
+            log.warn("UserInfoFeign.getUserInfosByIds 降级: ids.size={}", userIds != null ? userIds.size() : 0);
+            return Collections.emptyMap();
         };
     }
 }

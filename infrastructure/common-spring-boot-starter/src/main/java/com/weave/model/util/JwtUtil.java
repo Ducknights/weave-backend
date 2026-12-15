@@ -1,5 +1,6 @@
 package com.weave.model.util;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weave.model.model.dto.UserDetailDto;
 import io.jsonwebtoken.Claims;
@@ -24,7 +25,12 @@ public class JwtUtil {
     private String secretString;
 
     private SecretKey secretKey;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    /**
+     * Claims 里除了业务字段（userId/roles/authorities）还一定有 JWT 的注册声明。
+     * 默认的 FAIL_ON_UNKNOWN_PROPERTIES 会因此抛错，所以这里必须关掉"未知字段报错"。
+     */
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private JwtParser jwtParser;
 
     @PostConstruct
@@ -39,7 +45,12 @@ public class JwtUtil {
             Claims claims = jwtParser
                     .parseSignedClaims(token)
                     .getPayload();
-            return objectMapper.convertValue(claims, UserDetailDto.class);
+            UserDetailDto user = objectMapper.convertValue(claims, UserDetailDto.class);
+            if (user == null || user.getUserId() == null) {
+                // 没有 userId 的 token 不能当身份用，否则下游会拿到 X-User-Id: null
+                throw new RuntimeException("Token 缺少用户ID");
+            }
+            return user;
         } catch (Exception e) {
             throw new RuntimeException("Token解析错误", e);
         }
@@ -47,10 +58,10 @@ public class JwtUtil {
 
     // 解析token获取用户ID
     public Long getUserIdFromJWT (String token) {
-        try { 
-            Claims claims = jwtParser.parseSignedClaims(token).getPayload(); 
+        try {
+            Claims claims = jwtParser.parseSignedClaims(token).getPayload();
             return Long.valueOf(claims.getSubject());
-        } catch (Exception e) { 
+        } catch (Exception e) {
             throw new RuntimeException ( "Token解析错误" , e);
         }
     }

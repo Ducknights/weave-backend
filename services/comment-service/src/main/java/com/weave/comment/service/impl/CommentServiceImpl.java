@@ -9,6 +9,11 @@ import com.weave.comment.model.vo.CommentVo;
 import com.weave.comment.repository.CommentRepository;
 import com.weave.comment.service.CommentService;
 import com.weave.model.constant.Role;
+import com.weave.model.constant.PostOperation;
+import com.weave.model.model.dto.NotificationMessageDto;
+import com.weave.model.model.dto.PostActionMessageDto;
+import com.weave.model.util.AfterCommit;
+import com.weave.rabbitmq.util.MQUtil;
 import com.weave.redis.annotation.RedisCacheEvict;
 import com.weave.redis.constant.CacheKey;
 import com.weave.model.util.CacheKeyUtil;
@@ -58,6 +63,7 @@ public class CommentServiceImpl implements CommentService {
     private final RedisUtil redisUtil;
     private final RedissonClient redissonClient;
     private final TransactionTemplate transactionTemplate;
+    private final MQUtil mqUtil;
 
     /**
      * 添加评论
@@ -91,13 +97,48 @@ public class CommentServiceImpl implements CommentService {
         // 保存评论
         commentRepository.save(comment);
 
+        Comment parentComment = null;
         if (parentId != null){
             // 验证父评论存在
-            validateComment(comment.getParentId());
+            parentComment = validateComment(comment.getParentId());
 
             // 更新父评论的回复数
             commentRepository.incrementReplyCount(comment.getParentId());
         }
+
+        publishCommentEvents(command.postId(), userId, comment, parentComment);
+    }
+
+    /**
+     * 评论产生的事件：帖子评论数 + 回复通知。
+     * <p>
+     * 1）{@code post.action COMMENT} 此前在 comment-service 侧是<b>缺失</b>的，
+     *    帖子评论数因此一直是 0，这里补上生产者（post-service 消费后顺带通知帖主）；
+     * 2）回复通知给父评论作者，MongoDB 与 RabbitMQ 没有共享事务，
+     *    所以统一放到事务提交后发，避免"评论回滚了但通知/计数已经发出去"。
+     * <p>
+     * 评论 ID 是 ObjectId，而通知表的 bizId 是 BIGINT，所以 REPLY 通知用 postId 做业务ID，
+     * 具体回复的是哪条评论放在 payload 里（前端跳转用）。
+     */
+    private void publishCommentEvents(Long postId, Long userId, Comment comment, Comment parentComment) {
+        String commentId = comment.getId() == null ? null : comment.getId().toHexString();
+        AfterCommit.run(() -> {
+            mqUtil.sendPostAction(PostActionMessageDto.builder()
+                    .userId(userId)
+                    .postId(postId)
+                    .action(PostOperation.COMMENT)
+                    .build());
+            if (parentComment != null && parentComment.getUserId() != null) {
+                mqUtil.sendNotification(NotificationMessageDto.builder()
+                        .userId(parentComment.getUserId())
+                        .actorId(userId)
+                        .type("REPLY")
+                        .bizType("POST")
+                        .bizId(postId)
+                        .payload("{\"postId\":" + postId + ",\"commentId\":\"" + commentId + "\"}")
+                        .build());
+            }
+        });
     }
 
     /**

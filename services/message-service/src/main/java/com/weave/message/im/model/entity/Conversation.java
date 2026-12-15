@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("conversation")
+@TableName("im_conversation")
 @Builder
 public class Conversation {
     @TableId(type = IdType.AUTO)

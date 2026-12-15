@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/chat")
+@RequestMapping("/api/im")
 public class ImController {
 
     private final ConversationService conversationService;
@@ -37,7 +37,7 @@ public class ImController {
      */
     @GetMapping("/conversation/{conversationId}/messages")
     public ResponseEntity<ApiResult<CursorPageDto<Message, String>>> getMessages(@PathVariable Long conversationId,
-                                                                @RequestParam Long cursorId,
+                                                                @RequestParam(required = false) Long cursorId,
                                                                 @RequestParam(defaultValue = "20") int limit) {
         Long userId = SecurityUtils.getCurrentUserId();
         CursorPageDto<Message, String> dto = messageService.getMessages(userId,conversationId,cursorId,limit);

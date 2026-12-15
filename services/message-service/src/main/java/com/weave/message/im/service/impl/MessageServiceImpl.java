@@ -79,7 +79,8 @@ public class MessageServiceImpl implements MessageService {
         Long nextCursorId = hasNext ? messages.get(messages.size() - 1).getId() : null;
         return CursorPageDto.<Message,String>builder()
                 .items(messages)
-                .nextCursorId(String.valueOf(nextCursorId))
+                // 末页要返回 null，而不是字符串 "null"（前端按 falsy 判断是否还有下一页）
+                .nextCursorId(nextCursorId == null ? null : String.valueOf(nextCursorId))
                 .hasNext(hasNext)
                 .build();
     }

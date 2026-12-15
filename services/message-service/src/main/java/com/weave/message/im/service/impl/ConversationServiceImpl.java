@@ -95,10 +95,13 @@ public class ConversationServiceImpl implements ConversationService {
     @RedisCacheable(value = CacheKey.CONVERSATION, key = "#userId", expire = CacheTTL.CONVERSATION_TTL)
     private List<Conversation> findConversationsByUserId(Long userId) {
         // 查找某个用户ID的全部会话（查询条件在 Service 层构建）
+        // 按最后消息时间倒序：最近聊过的排最前面（MySQL 里 NULL 排最后，符合预期）
         return conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getUserSmallId, userId)
                 .or()
-                .eq(Conversation::getUserBigId, userId));
+                .eq(Conversation::getUserBigId, userId)
+                .orderByDesc(Conversation::getLastMessageTime)
+                .orderByDesc(Conversation::getId));
     }
 
     /**

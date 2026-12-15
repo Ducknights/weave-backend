@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("conversation_member")
+@TableName("im_conversation_member")
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

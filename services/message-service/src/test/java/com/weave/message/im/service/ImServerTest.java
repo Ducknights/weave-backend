@@ -1,15 +1,12 @@
 package com.weave.message.im.service;
 
-import com.weave.message.im.service.impl.ConversationServiceImpl;
-import com.weave.message.im.service.impl.MessageServiceImpl;
-// ImSocketHandler 从 service 包移到了 handler 包，这里补 import
-import com.weave.message.im.handler.ImSocketHandler;
-import com.weave.model.model.dto.CursorPageDto;
-import com.weave.redis.util.RedisUtil;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
 import com.weave.message.im.model.entity.Message;
 import com.weave.message.im.model.vo.ConversationVo;
+import com.weave.message.im.service.impl.ConversationServiceImpl;
+import com.weave.message.im.service.impl.MessageServiceImpl;
+import com.weave.model.model.dto.CursorPageDto;
+import com.weave.redis.util.RedisUtil;
+import lombok.extern.log4j.Log4j2;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,12 +15,15 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.util.List;
 
+/**
+ * 私信域的集成冒烟测试（需要本地 MySQL / Redis / RabbitMQ / Nacos 都在跑）。
+ * <p>
+ * 只需要编译、不需要连中间件时用 {@code -DskipTests}。
+ */
 @Log4j2
 @SpringBootTest
 class ImServerTest {
 
-    @MockBean
-    private ImSocketHandler ImSocketHandler;
     @MockBean // 把容器中的RedisUtil替换成假的
     private RedisUtil redisUtil;
     @Autowired

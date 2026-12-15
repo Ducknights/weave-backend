@@ -9,12 +9,9 @@ import com.corundumstudio.socketio.protocol.JsonSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.weave.model.util.CacheKeyUtil;
-import com.weave.redis.util.RedisUtil;
-import com.weave.model.util.JwtUtil;
+import com.weave.message.common.security.SocketAuthenticator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
-import com.weave.redis.constant.CacheKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,8 +30,7 @@ public class SocketIOConfig {
     @Value("${socketio.port:4301}")
     private int port;
 
-    private final RedisUtil redisUtil;
-    private final JwtUtil jwtUtil;
+    private final SocketAuthenticator socketAuthenticator;
 
     @Bean
     public SocketIOServer socketIOServer() {
@@ -50,22 +46,11 @@ public class SocketIOConfig {
         config.setPingInterval(25000);
         config.setPingTimeout(60000);
 
-        config.setAuthorizationListener(data -> {
-            String token = data.getSingleUrlParam("token");
-            if (token == null || token.isEmpty()) {
-                return AuthorizationResult.FAILED_AUTHORIZATION;
-            }
-            try {
-                Long userId = jwtUtil.getUserIdFromJWT(token);
-                String key = CacheKeyUtil.buildCacheKey(CacheKey.USER_AUTHORITY, userId);
-                if (Boolean.FALSE.equals(redisUtil.hasKey(key))) {
-                    return AuthorizationResult.FAILED_AUTHORIZATION;
-                }
-                return AuthorizationResult.SUCCESSFUL_AUTHORIZATION;
-            } catch (Exception e) {
-                return AuthorizationResult.FAILED_AUTHORIZATION;
-            }
-        });
+        // 握手鉴权：无状态校验 JWT（签名 + 过期），与网关 JwtFilter 同一套规则。
+        config.setAuthorizationListener(data ->
+                socketAuthenticator.authenticate(data) != null
+                        ? AuthorizationResult.SUCCESSFUL_AUTHORIZATION
+                        : AuthorizationResult.FAILED_AUTHORIZATION);
 
         JsonSupport jsonSupport = new JacksonJsonSupport(new JavaTimeModule());
         try {

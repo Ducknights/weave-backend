@@ -2,7 +2,9 @@ package com.weave.user.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.weave.model.model.dto.CursorPageDto;
+import com.weave.model.model.dto.NotificationMessageDto;
 import com.weave.model.model.dto.UserBriefDto;
+import com.weave.rabbitmq.util.MQUtil;
 import com.weave.redis.util.RedisUtil;
 import com.weave.user.mapper.RelationMapper;
 import com.weave.user.model.constant.CacheSpec;
@@ -37,6 +39,7 @@ public class RelationServiceImpl implements RelationService {
     private final RelationMapper relationMapper;
     private final UserInfoService userInfoService;
     private final CursorPageLoader cursorPageLoader;
+    private final MQUtil mqUtil;
 
     /**
      * 添加/修改记录 —— userId 与 targetId 之间只能存在一种关系
@@ -46,6 +49,34 @@ public class RelationServiceImpl implements RelationService {
         redisUtil.delete(buildCacheKey(dto));
         redisUtil.delete(buildRecordCacheKey(dto));
         upsertRecord(dto);
+        // 关注动作产生一条通知：被关注者收到"xxx 关注了你"
+        notifyFollow(dto);
+    }
+
+    /**
+     * 关注通知。
+     * <p>
+     * bizId 用<b>关注者ID</b>而不是关系记录ID：同一个人反复关注/取关再关注，
+     * 唯一键 (userId, FOLLOW, USER, followerId) 会让它始终命中同一行，
+     * 不会因为反复操作在通知列表里刷出一串重复消息。
+     */
+    private void notifyFollow(RelationDto dto) {
+        if (dto == null || dto.type() != RelationType.FOLLOW || dto.targetId() == null) {
+            return;
+        }
+        try {
+            mqUtil.sendNotification(NotificationMessageDto.builder()
+                    .userId(dto.targetId())
+                    .actorId(dto.userId())
+                    .type("FOLLOW")
+                    .bizType("USER")
+                    .bizId(dto.userId())
+                    .payload("{\"userId\":" + dto.userId() + "}")
+                    .build());
+        } catch (Exception e) {
+            // 通知失败不能影响关注本身
+            log.warn("发送关注通知失败: userId={}, targetId={}", dto.userId(), dto.targetId(), e);
+        }
     }
 
     /**
