@@ -1,8 +1,10 @@
 package com.weave.redis.constant;
 
 public class CacheKey {
+
     // 用户权限缓存区域
     public static final String USER_AUTHORITY = "user:authorities";
+
     // 用户简单信息缓存区域
     public static final String USER_BRIEF_INFO = "user:info";
     // 用户在线状态区域
@@ -33,6 +35,8 @@ public class CacheKey {
     public static final String FILE_URL = "file:url";
     // 会话列表缓存区域
     public static final String CONVERSATION = "conversation";
+    // 通知未读数缓存区域
+    public static final String NOTIFICATION_UNREAD = "notification:unread";
     // 帖子评论缓存区域
     public static final String POST_COMMENTS_NEW = "post:comments:new";
     // 评论过滤屏蔽+拉黑 IDs 缓存区域

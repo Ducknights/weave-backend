@@ -17,6 +17,7 @@
         <module>captcha-service</module>
         <module>user-service</module>
         <module>im-service</module>
+        <module>notification-service</module>
         <module>ws-service</module>
         <module>search-service</module>
         <module>post-service</module>
