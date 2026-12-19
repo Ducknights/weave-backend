@@ -1,0 +1,89 @@
+flowchart TB
+  subgraph P["① 生产方：只描述「发生了什么」，不拼文案"]
+    direction LR
+    A1["点赞<br/>post-service"]
+    A2["评论<br/>comment-service"]
+    A3["回复<br/>comment-service"]
+    A4["关注<br/>user-service"]
+    A5["审核结果<br/>post-service"]
+  end
+
+  subgraph MQ["② RabbitMQ"]
+    direction LR
+    Q4[["post_action_queue_4<br/>topic · 第 4 条只给通知"]]
+    FWD["post-service 转发<br/>消费 queue_1 后再发"]
+    QC[["notification_create_queue<br/>notification.create · 手动 ACK"]]
+    DLQ1["notification_create_queue_dlq"]
+  end
+
+  A1 -->|post.action| Q4
+  A2 -->|post.action| FWD
+  FWD -->|notification.create| QC
+  A3 -->|notification.create| QC
+  A4 -->|notification.create| QC
+  A5 -->|notification.create| QC
+
+  subgraph SV["③ 落库：确认即真相"]
+    direction LR
+    C4["PostActionNotificationConsumer<br/>仅 LIKE 生成，COMMENT 跳过"]
+    CC["NotificationCreateConsumer<br/>手动 ACK"]
+    SVC["NotificationService.create()<br/>校验 → 过滤自交互 → upsert"]
+    DB[("notification 表<br/>uk_dedup 幂等 + actor_count 聚合")]
+  end
+
+  Q4 --> C4
+  QC --> CC
+  C4 --> SVC
+  CC --> SVC
+  SVC --> DB
+  CC -.->|basicNack requeue=false| DLQ1
+  C4 -.->|异常只记日志，不阻塞链路| DLQ1
+
+  subgraph PS["④⑤ 推送任务与载荷组装"]
+    direction LR
+    ENQ["NotificationPusher.enqueue(id)"]
+    QP[["notification_push_queue<br/>独立死信 · 只带 notificationId"]]
+    PTC["NotificationPushTaskConsumer<br/>手动 ACK"]
+    BP["buildPushPayload(id)<br/>回查 + Feign 昵称 + COUNT 未读"]
+    PUSH["NotificationPusher.push()<br/>一条通知拆两条事件"]
+    DLQ2["notification_push_queue_dlq"]
+  end
+
+  SVC -->|create 返回，事务已提交| ENQ
+  ENQ --> QP
+  QP --> PTC
+  PTC --> BP
+  BP --> PUSH
+  PTC -.->|basicNack| DLQ2
+
+  subgraph BR["⑥⑦ 广播与送达"]
+    direction LR
+    EX{{"push.exchange<br/>fanout"}}
+    I1["实例 1<br/>PushConsumer → PushService"]
+    I2["实例 2<br/>PushConsumer → PushService"]
+    IN["实例 N<br/>PushConsumer → PushService"]
+    CL["Socket.IO 客户端<br/>notification:push / notification:unread"]
+  end
+
+  PUSH -->|"notification:push ＋ notification:unread"| EX
+  EX --> I1
+  EX --> I2
+  EX --> IN
+  I1 -->|只推本实例的连接| CL
+  I2 -->|只推本实例的连接| CL
+  IN -->|只推本实例的连接| CL
+
+  classDef producer fill:#f1f5f9,stroke:#94a3b8,color:#0f172a
+  classDef queue fill:#fffbeb,stroke:#f59e0b,color:#92400e
+  classDef service fill:#eff6ff,stroke:#2563eb,color:#1d4ed8
+  classDef db fill:#ecfdf5,stroke:#059669,color:#047857
+  classDef dlq fill:#ffffff,stroke:#dc2626,color:#dc2626,stroke-dasharray:4
+  classDef push fill:#f5f3ff,stroke:#7c3aed,color:#6d28d9
+  classDef client fill:#f0fdfa,stroke:#0d9488,color:#0f766e
+  class A1,A2,A3,A4,A5 producer
+  class Q4,QC,QP queue
+  class FWD,C4,CC,SVC,PTC,BP,ENQ service
+  class DB db
+  class DLQ1,DLQ2 dlq
+  class EX,PUSH push
+  class I1,I2,IN,CL client
