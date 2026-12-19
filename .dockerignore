@@ -1,0 +1,32 @@
+# 构建上下文是仓库根目录，这里排除的东西不会被 COPY . . 打进镜像。
+# 重点：application-dev.yml 被 .gitignore 排除但本地存在，
+# 不排除的话会把本地数据库口令和 Windows 路径（file:/D:/...）一起发布出去。
+**/application-dev.yml
+**/application-prod.yml
+**/application-test.yml
+
+# 构建产物与依赖
+**/target/
+**/*.jar
+
+# 版本控制与 IDE
+.git/
+.gitignore
+.idea/
+.trae/
+*.iml
+
+# 部署与文档
+deploy/data/
+deploy/static/
+docs/
+**/*.md
+
+# 前端
+weave-frontend/node_modules/
+node_modules/
+
+# 其他
+**/*.log
+.DS_Store
+Thumbs.db

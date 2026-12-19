@@ -16,7 +16,9 @@
         <module>club-service</module>
         <module>captcha-service</module>
         <module>user-service</module>
-        <module>message-service</module>
+        <module>im-service</module>
+        <module>notification-service</module>
+        <module>ws-service</module>
         <module>search-service</module>
         <module>post-service</module>
         <module>file-service</module>
@@ -48,7 +50,7 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
-        
+
         <!-- Micrometer Tracing (替代Sleuth) -->
         <dependency>
             <groupId>io.micrometer</groupId>

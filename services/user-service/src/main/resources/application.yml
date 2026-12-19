@@ -65,6 +65,9 @@ minio:
   bucket: ${MINIO_BUCKET}
 
 weave:
+  # 布隆过滤器：启动后把存量用户 ID 灌进 bloom:user，供网关挡掉不存在的 /api/user/{id}/info
+  bloom:
+    enabled: true
   file:
     # 头像直传：presign 签发 PUT URL → 浏览器直传 → confirm 写入 user_info.avatar
     avatar-upload:
@@ -75,3 +78,8 @@ weave:
       max-size: 2MB
       # 头像对象 Key 前缀：avatar/{userId}/{uuid}.{ext}
       key-prefix: avatar/
+
+logging:
+  level:
+    # 打开后可以看到每次注册/预热的增量登记日志：[Bloom] 增量登记: resource=USER, id=...
+    com.weave.redis.bloom: debug

@@ -1,0 +1,45 @@
+spring:
+  profiles:
+    active: dev
+  application:
+    name: ws-service
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR}
+  zipkin:
+    base-url: http://localhost:9411
+    sender:
+      type: web
+  tracing:
+    sampling:
+      probability: 1.0
+  # 推送网关不连数据库：只需要 Redis（在线态）与 RabbitMQ（推送事件）
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      database: 0
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+# 管理端口：健康检查 / actuator / 未来的运维接口
+server:
+  port: 4310
+
+# Socket.IO 长连接端口：从 im-service 分离后，前端无需改动（仍是 4302）
+socketio:
+  host: 0.0.0.0
+  port: 4302
+
+weave:
+  # 必须与网关/其它服务一致，否则所有握手都会失败
+  jwt:
+    secret: ${WEAVE_JWT_SECRET}

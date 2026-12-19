@@ -4,7 +4,9 @@ import com.weave.rabbitmq.constant.MQueue;
 import com.weave.rabbitmq.message.CacheMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import com.weave.model.model.dto.NotificationMessageDto;
 import com.weave.model.model.dto.PostActionMessageDto;
+import com.weave.model.model.dto.PushTaskDto;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.time.Duration;
@@ -80,17 +82,37 @@ public class MQUtil {
     }
 
     /**
-     * 推送聊天消息
+     * 广播一条推送任务（fanout）—— 每个持有长连接的实例都会收到，各自推给本地连接。
+     * <p>
+     * 私信与通知共用这一条管道：长连接只有一条，接收方只关心"推给谁 + 什么事件 + 什么载荷"，
+     * 域之间的差异全在 {@code event} 里。
+     * <p>
+     * 不能用普通队列 + 竞争消费：那样只有抢到消息的实例能推，用户连在别的实例上就丢了。
      */
-    public void pushChatMessage(Object message) {
-        try{
+    public void push(PushTaskDto task) {
+        if (task == null || task.getUserId() == null || task.getEvent() == null) {
+            log.warn("推送任务缺少接收者或事件名，已忽略: {}", task);
+            return;
+        }
+        try {
+            rabbitTemplate.convertAndSend(MQueue.PUSH_EXCHANGE, "", task);
+        } catch (Exception e) {
+            log.error("广播推送任务失败: userId={}, event={}", task.getUserId(), task.getEvent(), e);
+        }
+    }
+
+    /**
+     * 发送"创建通知"消息（topic，单点消费落库，失败进死信）
+     */
+    public void sendNotification(NotificationMessageDto message) {
+        try {
             rabbitTemplate.convertAndSend(
-                    MQueue.TOPIC_EXCHANGE,
-                    MQueue.CHAT_PUSH_ROUTING_KEY,
+                    MQueue.NOTIFICATION_EXCHANGE,
+                    MQueue.NOTIFICATION_CREATE_ROUTING_KEY,
                     message
             );
-        }catch (Exception e){
-            log.error("推送聊天消息失败");
+        } catch (Exception e) {
+            log.error("发送通知消息失败: {}", message, e);
         }
     }
 

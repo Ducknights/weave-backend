@@ -35,7 +35,9 @@ public class SentinelGatewayBlockHandler implements BlockRequestHandler {
         try {
             return objectMapper.writeValueAsString(body);
         } catch (Exception e) {
-            return "{\"code\":429,\"msg\":\"请求过于频繁，请稍后再试\",\"data\":null}";
+            return "{\"code\":429," +
+                    "\"msg\":\"请求过于频繁，请稍后再试\"," +
+                    "\"data\":null}";
         }
     }
 }

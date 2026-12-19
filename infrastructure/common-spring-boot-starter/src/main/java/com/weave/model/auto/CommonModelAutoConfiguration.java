@@ -16,7 +16,7 @@ public class CommonModelAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnProperty(prefix = "jwt", name = "secret")
+    @ConditionalOnProperty(prefix = "weave.jwt", name = "secret")
     public JwtUtil jwtUtil() {
         return new JwtUtil();
     }

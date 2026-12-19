@@ -7,10 +7,17 @@ spring:
           predicates: # 断言，判断请求是否符合要求
             - Path=/api/auth/** # 请求路径匹配
 
-        - id: chat-service
-          uri: lb://chat-service
+        # 私信域（im-service）：会话、消息、已读
+        - id: im-service
+          uri: lb://im-service
           predicates:
-            - Path=/api/chat/**
+            - Path=/api/im/**
+
+        # 通知域已拆为独立服务与独立库（见 docs/notification-im-split.md）
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notification/**
 
         # 内容服务：原 post-service + draft-service 合并（投稿/审核/已发布内容同库同进程）
         # 前端契约不变：/api/post/**、/api/posts/**、/api/draft/** 都指向同一个实例
@@ -56,12 +63,8 @@ spring:
           predicates:
             - Path=/api/search/**
 
-        - id: chat-websocket
+        # WebSocket 握手：直连 Socket.IO 端口，私信与通知共用这一条长连接
+        - id: message-websocket
           uri: http://localhost:4302
           predicates:
             - Path=/socket.io/**
-
-        - id: chat-service
-          uri: lb://chat-service
-          predicates:
-            - Path=/api/chat/**

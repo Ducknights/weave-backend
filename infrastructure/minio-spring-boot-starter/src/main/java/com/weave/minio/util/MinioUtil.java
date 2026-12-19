@@ -61,60 +61,6 @@ public class MinioUtil {
     }
 
     /**
-     * 上传文件流（使用默认桶）
-     *
-     * @param objectName  对象 Key
-     * @param inputStream 文件流（调用方负责关闭）
-     * @param size        字节数；未知时传 -1
-     * @param contentType MIME 类型
-     */
-    public String uploadStream(String objectName, InputStream inputStream, long size, String contentType) {
-        return uploadStream(minioConfig.getBucket(), objectName, inputStream, size, contentType);
-    }
-
-    /**
-     * 上传文件流
-     */
-    public String uploadStream(String bucketName, String objectName,
-                               InputStream inputStream, long size, String contentType) {
-        try {
-            minioClient.putObject(
-                    PutObjectArgs.builder()
-                            .bucket(bucketName)
-                            .object(objectName)
-                            .stream(inputStream, size, -1)
-                            .contentType(contentType)
-                            .build());
-            log.info("文件上传成功：[{}] -> [{}]", bucketName, objectName);
-            return objectName;
-        } catch (Exception e) {
-            log.error("文件上传失败：[{}] -> [{}]", bucketName, objectName, e);
-            throw new RuntimeException("文件上传失败：" + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * 上传字节数组（用于压缩后的图片等场景）
-     */
-    public String uploadBytes(String objectName, byte[] data, String contentType) {
-        String bucketName = minioConfig.getBucket();
-        try (InputStream inputStream = new ByteArrayInputStream(data)) {
-            minioClient.putObject(
-                    PutObjectArgs.builder()
-                            .bucket(bucketName)
-                            .object(objectName)
-                            .stream(inputStream, data.length, -1)
-                            .contentType(contentType)
-                            .build());
-            log.info("文件上传成功：[{}] -> [{}]", bucketName, objectName);
-            return objectName;
-        } catch (Exception e) {
-            log.error("文件上传失败：[{}] -> [{}]", bucketName, objectName, e);
-            throw new RuntimeException("文件上传失败：" + e.getMessage(), e);
-        }
-    }
-
-    /**
      * 获取文件流
      */
     public InputStream getFile(String bucketName, String objectName) {

@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Weave 通知链路全景：接收 → 落库 → 发送</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 24px 48px;
+    background: #eef2f7;
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1500px; margin: 0 auto; }
+  h1 { font-size: 23px; margin: 0 0 6px; letter-spacing: .3px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 22px; line-height: 1.7; }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 16px 18px 10px;
+    margin-bottom: 22px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 10px 30px rgba(15,23,42,.07);
+  }
+  .card h2 {
+    font-size: 16px;
+    margin: 2px 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    font-size: 11px;
+    font-weight: 500;
+    color: #475569;
+    background: #f1f5f9;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 9px;
+  }
+  .card p.hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .stage {
+    background: #fff;
+    border-radius: 14px;
+    padding: 14px 16px 12px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06);
+    border-top: 3px solid #cbd5e1;
+  }
+  .stage.s1 { border-top-color: #f59e0b; }
+  .stage.s2 { border-top-color: #059669; }
+  .stage.s3 { border-top-color: #7c3aed; }
+  .stage h3 { font-size: 14px; margin: 0 0 8px; }
+  .stage ul { margin: 0; padding-left: 18px; color: #334155; font-size: 12.5px; line-height: 1.85; }
+  .stage code {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 11.5px;
+    background: #f1f5f9;
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .card, .stage { box-shadow: none; border: 1px solid var(--line); break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Weave 通知链路全景：接收 → 落库 → 发送</h1>
+  <p class="sub">
+    通知域已拆为独立服务 <b>notification-service</b>（独立库 <code>weave-notification</code>）。落库与推送是<b>两条独立队列、各自的死信</b>：推送失败不会影响已落库的通知，落库失败也不会污染推送链路。<br>
+    长连接层（⑥⑦）已拆为独立服务 <b>ws-service</b>：服务之间只通过 <code>push.exchange</code> 广播，业务进程不再持有任何 socket 连接。<br>
+    实线 = 正常路径；<span style="color:#dc2626">红色</span> = 失败/死信；绿底 = 数据库（唯一事实来源）。
+  </p>
+
+  <!-- ============================== 图 1：全景 ============================== -->
+  <div class="card">
+    <h2>图 1 · 全景（纵向七段）<span class="tag">接收 → 落库 → 发送 → 送达</span></h2>
+    <p class="hint">从生产方发出消息，到浏览器收到 socket 事件，一条链路看完。</p>
+
+    <svg viewBox="0 0 1440 1200" role="img" aria-label="通知链路全景图">
+      <defs>
+        <marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#334155"/>
+        </marker>
+        <marker id="ar-amber" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#d97706"/>
+        </marker>
+        <marker id="ar-blue" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#2563eb"/>
+        </marker>
+        <marker id="ar-violet" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#7c3aed"/>
+        </marker>
+      </defs>
+
+      <!-- 泳道背景 -->
+      <g>
+        <rect x="16" y="76"   width="1408" height="124" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="216"  width="1408" height="132" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="364"  width="1408" height="152" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="532"  width="1408" height="120" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="668"  width="1408" height="156" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="840"  width="1408" height="110" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="16" y="966"  width="1408" height="176" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+      </g>
+
+      <!-- 泳道标题 -->
+      <g font-size="12.5" font-weight="700" fill="#334155">
+        <rect x="28" y="66"  width="150" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="83">① 生产方</text>
+        <rect x="28" y="206" width="218" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="223">② RabbitMQ 交换机 / 队列</text>
+        <rect x="28" y="354" width="178" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="371">③ 落库（确认即真相）</text>
+        <rect x="28" y="522" width="212" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="539">④ 推送任务（域内第二跳）</text>
+        <rect x="28" y="658" width="186" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="675">⑤ 组装推送载荷</text>
+        <rect x="28" y="830" width="178" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="847">⑥ 广播（fanout）</text>
+        <rect x="28" y="956" width="258" height="24" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        <text x="40" y="973">⑦ 各实例推本地连接 → 客户端</text>
+      </g>
+
+      <!-- ================= ① 生产方 ================= -->
+      <g>
+        <rect x="120" y="104" width="236" height="64" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="238" y="133" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">点赞</text>
+        <text x="238" y="154" text-anchor="middle" font-size="10.5" fill="#64748b">post-service · post.action</text>
+
+        <rect x="376" y="104" width="236" height="64" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="494" y="133" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">评论</text>
+        <text x="494" y="154" text-anchor="middle" font-size="10.5" fill="#64748b">comment-service · post.action</text>
+
+        <rect x="632" y="104" width="236" height="64" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="750" y="133" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">回复评论</text>
+        <text x="750" y="154" text-anchor="middle" font-size="10.5" fill="#64748b">comment-service</text>
+
+        <rect x="888" y="104" width="236" height="64" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="1006" y="133" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">关注</text>
+        <text x="1006" y="154" text-anchor="middle" font-size="10.5" fill="#64748b">user-service</text>
+
+        <rect x="1144" y="104" width="236" height="64" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="1262" y="133" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">审核结果</text>
+        <text x="1262" y="154" text-anchor="middle" font-size="10.5" fill="#64748b">post-service（带成品文案）</text>
+      </g>
+
+      <!-- ================= ② MQ ================= -->
+      <g>
+        <!-- 点赞 → queue_4 -->
+        <path d="M238,168 L238,268" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+        <text x="246" y="214" font-size="10.5" fill="#b45309">post.action</text>
+
+        <!-- 评论 → post-service 转发器 -->
+        <path d="M494,168 L494,268" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+
+        <!-- 回复 / 关注 / 审核 → notification.create 总线 -->
+        <path d="M750,252 L1262,252" fill="none" stroke="#f59e0b" stroke-width="1.7"/>
+        <path d="M750,168  L750,250"  fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+        <path d="M1006,168 L1006,250" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+        <path d="M1262,168 L1262,250" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+        <text x="1032" y="240" font-size="10.5" fill="#b45309">notification.create</text>
+        <path d="M870,252 L870,268" fill="none" stroke="#d97706" stroke-width="1.9" marker-end="url(#ar-amber)"/>
+
+        <!-- 队列：post_action_queue_4 -->
+        <rect x="120" y="268" width="236" height="68" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="238" y="297" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">post_action_queue_4</text>
+        <text x="238" y="318" text-anchor="middle" font-size="10.5" fill="#b45309">topic · 第 4 条，只给通知</text>
+
+        <!-- post-service 二次转发 -->
+        <rect x="400" y="268" width="240" height="68" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 4"/>
+        <text x="520" y="297" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">post-service</text>
+        <text x="520" y="318" text-anchor="middle" font-size="10.5" fill="#64748b">消费 queue_1 后再发通知</text>
+        <path d="M640,302 L680,302" fill="none" stroke="#d97706" stroke-width="1.9" marker-end="url(#ar-amber)"/>
+
+        <!-- 队列：notification_create_queue -->
+        <rect x="680" y="268" width="380" height="68" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="870" y="297" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">notification_create_queue</text>
+        <text x="870" y="318" text-anchor="middle" font-size="10.5" fill="#b45309">单点消费 · 手动 ACK · 带死信</text>
+      </g>
+
+      <!-- ================= ③ 落库 ================= -->
+      <g>
+        <path d="M238,336 L238,372 L260,372 L260,400" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+        <path d="M870,336 L870,386 L580,386 L580,400" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+
+        <rect x="120" y="400" width="280" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="260" y="430" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d4ed8">PostActionNotificationConsumer</text>
+        <text x="260" y="452" text-anchor="middle" font-size="10.5" fill="#3b82f6">仅 LIKE 生成通知，COMMENT 跳过</text>
+
+        <rect x="440" y="400" width="280" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="580" y="430" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d4ed8">NotificationCreateConsumer</text>
+        <text x="580" y="452" text-anchor="middle" font-size="10.5" fill="#3b82f6">手动 ACK · 失败 nack 进死信</text>
+
+        <rect x="760" y="400" width="280" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="900" y="430" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d4ed8">NotificationService.create()</text>
+        <text x="900" y="452" text-anchor="middle" font-size="10.5" fill="#3b82f6">校验 → 过滤自交互 → upsert 聚合</text>
+
+        <rect x="1080" y="400" width="280" height="76" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+        <text x="1220" y="430" text-anchor="middle" font-size="12" font-weight="700" fill="#047857">notification 表（独立库）</text>
+        <text x="1220" y="452" text-anchor="middle" font-size="10.5" fill="#059669">uk_dedup 幂等 + actor_count 聚合</text>
+
+        <path d="M400,438 L440,438" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+        <path d="M720,438 L760,438" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+        <path d="M1040,438 L1080,438" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+
+        <text x="120" y="500" font-size="10.5" fill="#dc2626">失败路径：basicNack(requeue=false) → dlx_exchange → notification_create_queue_dlq；队列另带 5 分钟 x-message-ttl 兜底积压</text>
+      </g>
+
+      <!-- ================= ④ 推送任务 ================= -->
+      <g>
+        <path d="M900,476 L900,540 L270,540 L270,564" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+        <text x="500" y="534" font-size="10.5" fill="#64748b">create() 返回（事务已提交）后再投</text>
+
+        <rect x="120" y="564" width="300" height="64" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="270" y="592" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">NotificationPusher.enqueue(id)</text>
+        <text x="270" y="613" text-anchor="middle" font-size="10.5" fill="#3b82f6">消息体只带 notificationId</text>
+        <path d="M420,596 L520,596" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#ar-amber)"/>
+
+        <rect x="520" y="564" width="360" height="64" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="700" y="592" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">notification_push_queue</text>
+        <text x="700" y="613" text-anchor="middle" font-size="10.5" fill="#b45309">独立死信：notification_push_queue_dlq</text>
+
+        <text x="912" y="590" font-size="10.5" fill="#64748b">投递异常在这里被吞掉</text>
+        <text x="912" y="608" font-size="10.5" fill="#64748b">→ 只丢这一次实时推送，列表仍可见</text>
+      </g>
+
+      <!-- ================= ⑤ 组装载荷 ================= -->
+      <g>
+        <path d="M700,628 L700,676 L270,676 L270,704" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+
+        <rect x="120" y="704" width="300" height="88" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="270" y="732" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d4ed8">NotificationPushTaskConsumer</text>
+        <text x="270" y="752" text-anchor="middle" font-size="10.5" fill="#3b82f6">手动 ACK · 失败进自己的死信</text>
+        <path d="M420,740 L470,740" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-blue)"/>
+
+        <rect x="470" y="704" width="380" height="88" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="660" y="732" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d4ed8">buildPushPayload(id)</text>
+        <text x="660" y="752" text-anchor="middle" font-size="10.5" fill="#3b82f6">按 id 回查 + Feign 取昵称 + COUNT 未读</text>
+        <path d="M850,740 L900,740" fill="none" stroke="#7c3aed" stroke-width="1.7" marker-end="url(#ar-violet)"/>
+
+        <rect x="900" y="704" width="380" height="88" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+        <text x="1090" y="730" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6d28d9">NotificationPusher.push()</text>
+        <text x="1090" y="750" text-anchor="middle" font-size="10.5" fill="#7c3aed">一条通知拆成两条事件</text>
+        <text x="1090" y="772" text-anchor="middle" font-size="10" fill="#7c3aed">notification:push ＋ notification:unread</text>
+      </g>
+
+      <!-- ================= ⑥ 广播 ================= -->
+      <g>
+        <path d="M1090,792 L1090,836 L740,836 L740,870" fill="none" stroke="#7c3aed" stroke-width="1.7" marker-end="url(#ar-violet)"/>
+
+        <rect x="560" y="870" width="360" height="60" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+        <text x="740" y="900" text-anchor="middle" font-size="13" font-weight="700" fill="#6d28d9">push.exchange（fanout）</text>
+        <text x="740" y="920" text-anchor="middle" font-size="10.5" fill="#7c3aed">广播：每条绑定队列都收到一份</text>
+
+        <text x="120" y="896" font-size="10.5" fill="#64748b">每个实例一条 AnonymousQueue</text>
+        <text x="120" y="914" font-size="10.5" fill="#64748b">（由 PushQueueConfig 声明，避免别的服务空绑）</text>
+      </g>
+
+      <!-- ================= ⑦ 实例 → 客户端 ================= -->
+      <g>
+        <path d="M740,930 L740,962 L300,962 L300,996" fill="none" stroke="#7c3aed" stroke-width="1.7" marker-end="url(#ar-violet)"/>
+        <path d="M740,962 L740,996" fill="none" stroke="#7c3aed" stroke-width="1.7" marker-end="url(#ar-violet)"/>
+        <path d="M740,962 L1180,962 L1180,996" fill="none" stroke="#7c3aed" stroke-width="1.7" marker-end="url(#ar-violet)"/>
+
+        <rect x="150" y="996" width="300" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="300" y="1018" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">实例 1</text>
+        <text x="300" y="1038" text-anchor="middle" font-size="10.5" fill="#3b82f6">PushConsumer → PushService</text>
+        <rect x="590" y="996" width="300" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="740" y="1018" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">实例 2</text>
+        <text x="740" y="1038" text-anchor="middle" font-size="10.5" fill="#3b82f6">PushConsumer → PushService</text>
+        <rect x="1030" y="996" width="300" height="54" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="1180" y="1018" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">实例 N</text>
+        <text x="1180" y="1038" text-anchor="middle" font-size="10.5" fill="#3b82f6">PushConsumer → PushService</text>
+
+        <path d="M300,1050 L300,1082" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#ar)"/>
+        <path d="M740,1050 L740,1082" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#ar)"/>
+        <path d="M1180,1050 L1180,1082" fill="none" stroke="#0d9488" stroke-width="1.7" marker-end="url(#ar)"/>
+
+        <rect x="150" y="1082" width="300" height="46" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+        <text x="300" y="1110" text-anchor="middle" font-size="11" fill="#0f766e">端 A ＋ 端 B（同用户多端）</text>
+        <rect x="590" y="1082" width="300" height="46" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+        <text x="740" y="1110" text-anchor="middle" font-size="11" fill="#0f766e">该用户在此实例的连接</text>
+        <rect x="1030" y="1082" width="300" height="46" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+        <text x="1180" y="1110" text-anchor="middle" font-size="11" fill="#0f766e">该用户在此实例的连接</text>
+
+      </g>
+
+      <!-- 图例 -->
+      <g font-size="10.5" fill="#475569">
+        <rect x="120" y="1160" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb"/>
+        <text x="142" y="1171">message-service</text>
+        <rect x="272" y="1160" width="14" height="14" rx="3" fill="#fffbeb" stroke="#f59e0b"/>
+        <text x="294" y="1171">RabbitMQ</text>
+        <rect x="392" y="1160" width="14" height="14" rx="3" fill="#ecfdf5" stroke="#059669"/>
+        <text x="414" y="1171">落库（唯一真相）</text>
+        <rect x="548" y="1160" width="14" height="14" rx="3" fill="#f5f3ff" stroke="#7c3aed"/>
+        <text x="570" y="1171">广播 / 推送</text>
+        <rect x="676" y="1160" width="14" height="14" rx="3" fill="#f0fdfa" stroke="#0d9488"/>
+        <text x="698" y="1171">长连接 / 客户端</text>
+        <rect x="828" y="1160" width="14" height="14" rx="3" fill="#fff" stroke="#dc2626" stroke-dasharray="4 3"/>
+        <text x="850" y="1171" fill="#dc2626">失败 / 死信路径</text>
+        <text x="1000" y="1171" fill="#94a3b8">虚线框 = 非 MQ 环节（转发 / 降级说明）</text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- ============================== 图 2：时序图 ============================== -->
+  <div class="card">
+    <h2>图 2 · 时序图（以「A 给 B 的帖子点赞」为例）<span class="tag">13 步</span></h2>
+    <p class="hint">横向是参与者，纵向是时间。虚线 = 回执 / ACK，实线 = 调用或发消息。</p>
+
+    <svg viewBox="0 0 1440 700" role="img" aria-label="通知时序图">
+      <defs>
+        <marker id="s-ar" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#334155"/>
+        </marker>
+        <marker id="s-ar-gray" markerWidth="10" markerHeight="10" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L9,4 L0,8 z" fill="#94a3b8"/>
+        </marker>
+      </defs>
+
+      <!-- 生命线 -->
+      <g stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="5 5">
+        <path d="M110,124  L110,580"/>
+        <path d="M285,124  L285,580"/>
+        <path d="M460,124  L460,580"/>
+        <path d="M635,124  L635,580"/>
+        <path d="M810,124  L810,580"/>
+        <path d="M985,124  L985,580"/>
+        <path d="M1160,124 L1160,580"/>
+        <path d="M1335,124 L1335,580"/>
+      </g>
+
+      <!-- 参与者 -->
+      <g>
+        <rect x="30" y="68" width="160" height="56" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="110" y="92" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">生产方</text>
+        <text x="110" y="110" text-anchor="middle" font-size="9.5" fill="#64748b">post-service</text>
+
+        <rect x="205" y="68" width="160" height="56" rx="10" fill="#fffbeb" stroke="#f59e0b"/>
+        <text x="285" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">post_action_queue_4</text>
+        <text x="285" y="110" text-anchor="middle" font-size="9.5" fill="#b45309">MQ 队列</text>
+
+        <rect x="380" y="68" width="160" height="56" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+        <text x="460" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">CreateConsumer</text>
+        <text x="460" y="110" text-anchor="middle" font-size="9.5" fill="#3b82f6">+ create()</text>
+
+        <rect x="555" y="68" width="160" height="56" rx="10" fill="#ecfdf5" stroke="#059669"/>
+        <text x="635" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#047857">notification 表</text>
+        <text x="635" y="110" text-anchor="middle" font-size="9.5" fill="#059669">MySQL</text>
+
+        <rect x="730" y="68" width="160" height="56" rx="10" fill="#fffbeb" stroke="#f59e0b"/>
+        <text x="810" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">push_queue</text>
+        <text x="810" y="110" text-anchor="middle" font-size="9.5" fill="#b45309">notification.push</text>
+
+        <rect x="905" y="68" width="160" height="56" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+        <text x="985" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">PushTaskConsumer</text>
+        <text x="985" y="110" text-anchor="middle" font-size="9.5" fill="#3b82f6">组装载荷</text>
+
+        <rect x="1080" y="68" width="160" height="56" rx="10" fill="#f5f3ff" stroke="#7c3aed"/>
+        <text x="1160" y="92" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6d28d9">push.exchange</text>
+        <text x="1160" y="110" text-anchor="middle" font-size="9.5" fill="#7c3aed">fanout</text>
+
+        <rect x="1255" y="68" width="160" height="56" rx="10" fill="#f0fdfa" stroke="#0d9488"/>
+        <text x="1335" y="92" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e">实例 → 客户端</text>
+        <text x="1335" y="110" text-anchor="middle" font-size="9.5" fill="#0d9488">Socket.IO</text>
+      </g>
+
+      <!-- 消息 -->
+      <g stroke="#334155" stroke-width="1.5" marker-end="url(#s-ar)">
+        <path d="M110,168 L285,168"/>
+        <path d="M285,204 L460,204"/>
+        <path d="M460,240 L635,240"/>
+        <path d="M460,312 L810,312"/>
+        <path d="M810,384 L985,384"/>
+        <path d="M985,420 L635,420"/>
+        <path d="M985,492 L1160,492"/>
+        <path d="M1160,528 L1335,528"/>
+      </g>
+      <g stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#s-ar-gray)">
+        <path d="M635,276 L460,276"/>
+        <path d="M460,348 L285,348"/>
+        <path d="M635,456 L985,456"/>
+        <path d="M985,564 L810,564"/>
+      </g>
+
+      <!-- 消息文本 -->
+      <g font-size="10.5" fill="#0f172a">
+        <text x="198" y="162" text-anchor="middle">① post.action（LIKE）</text>
+        <text x="373" y="198" text-anchor="middle">② 投递</text>
+        <text x="548" y="234" text-anchor="middle">③ upsert（聚合 + 去重）</text>
+        <text x="548" y="270" text-anchor="middle" fill="#64748b">④ notificationId</text>
+        <text x="635" y="306" text-anchor="middle">⑤ enqueue(id)</text>
+        <text x="373" y="342" text-anchor="middle" fill="#64748b">⑥ basicAck</text>
+        <text x="898" y="378" text-anchor="middle">⑦ 投递</text>
+        <text x="810" y="414" text-anchor="middle">⑧ 回查 + COUNT 未读</text>
+        <text x="810" y="450" text-anchor="middle" fill="#64748b">⑨ 内容 + 红点</text>
+        <text x="1073" y="486" text-anchor="middle">⑩ 两条事件</text>
+        <text x="1248" y="522" text-anchor="middle">⑪ fanout 每实例一份</text>
+        <text x="898" y="558" text-anchor="middle" fill="#64748b">⑬ basicAck</text>
+      </g>
+
+      <!-- ⑫ 客户端侧：sendEvent -->
+      <g>
+        <path d="M1335,552 L1402,552 L1402,568 L1335,568" fill="none" stroke="#0d9488" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="1326" y="546" text-anchor="end" font-size="10.5" fill="#0d9488">⑫ sendEvent 到该用户全部连接</text>
+      </g>
+
+      <!-- 底部约束 -->
+      <g>
+        <rect x="24" y="600" width="1392" height="80" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="44" y="624" font-size="11.5" font-weight="700" fill="#334155">三条硬约束（读代码时要盯住的地方）</text>
+        <text x="44" y="646" font-size="10.5" fill="#475569">· 落库队列单点消费 + 手动 ACK：失败 basicNack(requeue=false) 直接进死信，不无限重投；推送队列用自己的死信，互不污染。</text>
+        <text x="44" y="664" font-size="10.5" fill="#475569">· enqueue 发生在 create() 事务提交之后，所以推送侧按 id 回查一定能查到；enqueue 抛异常被吞掉，只丢实时推送，列表仍可见。</text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- ============================== 三段小结 ============================== -->
+  <div class="grid">
+    <div class="stage s1">
+      <h3>接收</h3>
+      <ul>
+        <li>两条入口：<code>notification.create</code>（回复/关注/审核）与 <code>post_action_queue_4</code>（点赞）</li>
+        <li>生产方只描述"发生了什么"，不拼文案</li>
+        <li>跨服务写库后一律 <code>AfterCommit.run</code> 再发，回滚就不会有通知</li>
+      </ul>
+    </div>
+    <div class="stage s2">
+      <h3>落库</h3>
+      <ul>
+        <li><code>create()</code>：校验 → 过滤自交互（自己赞自己）→ <code>upsert</code></li>
+        <li><code>uk_dedup(user,type,biz_type,biz_id)</code> 同时承担幂等和聚合</li>
+        <li>提交后 <code>enqueue(id)</code>，再 <code>basicAck</code>；异常进死信</li>
+      </ul>
+    </div>
+    <div class="stage s3">
+      <h3>发送</h3>
+      <ul>
+        <li>二次回查组装载荷（Feign 昵称 + COUNT 未读），慢 IO 不占事务</li>
+        <li>拆成 <code>notification:push</code> / <code>notification:unread</code> 两条事件</li>
+        <li>fanout 到每实例匿名队列 → 只推本实例该用户的所有连接</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

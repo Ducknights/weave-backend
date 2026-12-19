@@ -8,6 +8,8 @@ import com.weave.post.model.enums.PostApiStatus;
 import com.weave.post.model.enums.PostStatus;
 import com.weave.post.service.PostStateMachineService;
 import com.weave.redis.annotation.RedisCacheEvict;
+import com.weave.redis.bloom.BloomResource;
+import com.weave.redis.bloom.BloomService;
 import com.weave.redis.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -17,7 +19,7 @@ import com.weave.model.constant.PostOperation;
 import com.weave.model.model.dto.SearchDocumentDto;
 import com.weave.model.model.dto.PostActionMessageDto;
 import com.weave.model.model.dto.PostSyncMessageDto;
-import com.weave.model.model.dto.DraftPublishMessageDto;
+import com.weave.post.model.dto.DraftPublishMessageDto;
 import com.weave.post.model.dto.PostDto;
 import com.weave.post.model.entity.Post;
 import com.weave.post.model.entity.PostResource;
@@ -41,6 +43,7 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     private final RedisUtil redisUtil;
     private final MQUtil mqUtil;
     private final PostStateMachineService stateMachineService;
+    private final BloomService bloomService;
 
     /**
      * 由草稿审核通过直接创建已发布帖子（初始状态: PUBLIC）
@@ -64,6 +67,8 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
 
         postMapper.insert(post);
         Long postId = post.getPostId();
+        // 事务提交后登记到布隆过滤器，回滚不会留下"存在"的记录
+        bloomService.markCreated(BloomResource.POST, postId);
         if (message.getResources() != null) {
             for (String path : message.getResources()) {
                 PostResource postResource = PostResource.builder()
@@ -182,14 +187,14 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     @Override
     public void like(Long userId, Long postId) {
         // 校验帖子存在且状态允许交互
-        validatePost(postId);
+        Post post = validatePost(postId);
         // 检查是否已点赞：查用户点赞缓存集合
         String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, userId);
         if (Boolean.TRUE.equals(redisUtil.isMember(likedKey, postId))) {
             // 已点赞直接返回，避免重复计数
             return;
         }
-        handlePostAction(userId, postId, PostActionType.LIKE);
+        handlePostAction(userId, postId, PostActionType.LIKE, post.getUserId());
     }
 
     /**
@@ -198,14 +203,14 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     @Override
     public void unLike(Long userId, Long postId) {
         // 校验帖子存在且状态允许交互
-        validatePost(postId);
+        Post post = validatePost(postId);
         // 检查是否已点赞：查用户点赞缓存集合
         String likedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_LIKED_POSTS, userId);
         if (!Boolean.TRUE.equals(redisUtil.isMember(likedKey, postId))) {
             // 尚未点赞则直接返回，避免计数变负
             return;
         }
-        handlePostAction(userId, postId, PostActionType.UNLIKE);
+        handlePostAction(userId, postId, PostActionType.UNLIKE, post.getUserId());
     }
 
     /**
@@ -214,13 +219,13 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     @Override
     public void collect(Long userId, Long postId) {
         // 校验帖子存在且状态允许交互
-        validatePost(postId);
+        Post post = validatePost(postId);
         // 检查是否已收藏
         String collectedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, userId);
         if (Boolean.TRUE.equals(redisUtil.isMember(collectedKey, postId))) {
             return;
         }
-        handlePostAction(userId, postId, PostActionType.COLLECT);
+        handlePostAction(userId, postId, PostActionType.COLLECT, post.getUserId());
     }
 
     /**
@@ -229,13 +234,13 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     @Override
     public void unCollect(Long userId, Long postId) {
         // 校验帖子存在且状态允许交互
-        validatePost(postId);
+        Post post = validatePost(postId);
         // 检查是否已收藏
         String collectedKey = CacheKeyUtil.buildCacheKey(CacheKey.USER_COLLECTED_POSTS, userId);
         if (!Boolean.TRUE.equals(redisUtil.isMember(collectedKey, postId))) {
             return;
         }
-        handlePostAction(userId, postId, PostActionType.UNCOLLECT);
+        handlePostAction(userId, postId, PostActionType.UNCOLLECT, post.getUserId());
     }
 
     /**
@@ -245,23 +250,35 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
      * @param actionType 操作类型
      */
     private void handlePostAction(Long userId, Long postId, PostActionType actionType) {
+        handlePostAction(userId, postId, actionType, null);
+    }
+
+    /**
+     * 通用帖子操作处理方法(增加、减少统计数)
+     * @param userId 操作者
+     * @param postId 帖子ID
+     * @param actionType 操作类型
+     * @param authorId 帖子作者ID；点赞/收藏时传入，通知链路据此决定"该通知谁"
+     */
+    private void handlePostAction(Long userId, Long postId, PostActionType actionType, Long authorId) {
         // 更新帖子缓存
         String postCacheKey = CacheKeyUtil.buildCacheKey(CacheKey.POST_HASH, postId);
         long delta = actionType.isIncrement() ? 1 : -1;
         redisUtil.incrementHash(postCacheKey, actionType.getCacheField(), delta);
         // 发送消息到 MQ（异步处理用户行为）
         log.info("发送帖子行为消息: userId={}, postId={}, operation={}", userId, postId, actionType.getOperation());
-        sendPostActionMessage(userId, postId, actionType.getOperation());
+        sendPostActionMessage(userId, postId, actionType.getOperation(), authorId);
     }
 
     /**
      * 获取允许交互的帖子：必须存在且是公开状态
      */
-    private void validatePost(Long postId) {
+    private Post validatePost(Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null || post.getStatus() != PostStatus.PUBLIC) {
             throw new BusinessException(PostApiStatus.POST_NOT_FOUND);
         }
+        return post;
     }
 
     /**
@@ -302,12 +319,13 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     /**
      * 发送帖子行为消息
      */
-    private void sendPostActionMessage(Long userId, Long postId, String operation) {
-        // 构造消息
+    private void sendPostActionMessage(Long userId, Long postId, String operation, Long authorId) {
+        // 构造消息：authorId 让通知链路知道该通知谁，避免消费端反查帖子
         PostActionMessageDto message = PostActionMessageDto.builder()
                 .userId(userId)
                 .postId(postId)
                 .action(operation)
+                .authorId(authorId)
                 .build();
         // 发送消息
         mqUtil.sendPostAction(message);
