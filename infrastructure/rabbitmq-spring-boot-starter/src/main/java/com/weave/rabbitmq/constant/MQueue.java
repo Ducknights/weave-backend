@@ -55,10 +55,6 @@ public class MQueue {
     public static final String POST_CACHE_DLQ = "post_cache_queue_dlq";
     public static final String POST_CACHE_DLQ_ROUTING_KEY = "post.cache.dlq";
 
-    // 聊天相关队列（v2 起由 push.exchange 取代，常量保留到 message-service 下线）
-    public static final String CHAT_PUSH_ROUTING_KEY = "chat.push";
-    public static final String CHAT_PUSH_QUEUE = "chat_push_queue";
-
     // 推送交换机（fanout 广播：每个持有长连接的实例各绑一条匿名队列）
     // 私信与通知共用这一条管道 —— 长连接只有一条，PushService 也只有一个，
     // 域之间的差异由消息里的 event 字段区分，不需要两个交换机。

@@ -163,19 +163,4 @@ public class MQUtil {
             log.error("发送重置密码邮件失败");
         }
     }
-
-    /**
-     * 推送聊天消息（v2 起由 push(PushTaskDto) 取代，保留到 message-service 下线）
-     */
-    public void pushChatMessage(Object message) {
-        try {
-            rabbitTemplate.convertAndSend(
-                    MQueue.TOPIC_EXCHANGE,
-                    MQueue.CHAT_PUSH_ROUTING_KEY,
-                    message
-            );
-        } catch (Exception e) {
-            log.error("推送聊天消息失败", e);
-        }
-    }
 }
