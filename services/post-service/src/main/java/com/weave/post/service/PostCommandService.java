@@ -1,7 +1,7 @@
 package com.weave.post.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
-import com.weave.model.model.dto.DraftPublishMessageDto;
+import com.weave.post.model.dto.DraftPublishMessageDto;
 import com.weave.post.model.dto.PostDto;
 import com.weave.post.model.entity.Post;
 

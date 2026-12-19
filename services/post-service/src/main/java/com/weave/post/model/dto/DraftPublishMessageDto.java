@@ -1,4 +1,4 @@
-package com.weave.model.model.dto;
+package com.weave.post.model.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -8,8 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * 草稿审核通过后发布消息
- * 合并后为进程内调用参数（原 draft-service -> post-service 的 MQ 消息体）
+ * 草稿审核通过后发布消息（草稿域 → 帖子域的进程内调用参数）。
  */
 @Data
 @Builder

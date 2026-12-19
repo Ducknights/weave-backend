@@ -1,7 +1,7 @@
 package com.weave.post.service.impl;
 
 import com.weave.model.constant.PostOperation;
-import com.weave.model.model.dto.DraftPublishMessageDto;
+import com.weave.post.model.dto.DraftPublishMessageDto;
 import com.weave.model.model.dto.PostSyncMessageDto;
 import com.weave.model.util.CacheKeyUtil;
 import com.weave.post.exception.BusinessException;

@@ -8,7 +8,13 @@ import com.weave.comment.model.enums.CommentApiStatus;
 import com.weave.comment.model.vo.CommentVo;
 import com.weave.comment.repository.CommentRepository;
 import com.weave.comment.service.CommentService;
+import com.weave.model.constant.NotificationType;
 import com.weave.model.constant.Role;
+import com.weave.model.constant.PostOperation;
+import com.weave.model.model.dto.NotificationMessageDto;
+import com.weave.model.model.dto.PostActionMessageDto;
+import com.weave.model.util.AfterCommit;
+import com.weave.rabbitmq.util.MQUtil;
 import com.weave.redis.annotation.RedisCacheEvict;
 import com.weave.redis.constant.CacheKey;
 import com.weave.model.util.CacheKeyUtil;
@@ -58,6 +64,7 @@ public class CommentServiceImpl implements CommentService {
     private final RedisUtil redisUtil;
     private final RedissonClient redissonClient;
     private final TransactionTemplate transactionTemplate;
+    private final MQUtil mqUtil;
 
     /**
      * 添加评论
@@ -91,13 +98,42 @@ public class CommentServiceImpl implements CommentService {
         // 保存评论
         commentRepository.save(comment);
 
+        Comment parentComment = null;
         if (parentId != null){
             // 验证父评论存在
-            validateComment(comment.getParentId());
+            parentComment = validateComment(comment.getParentId());
 
             // 更新父评论的回复数
             commentRepository.incrementReplyCount(comment.getParentId());
         }
+
+        publishCommentEvents(command.postId(), userId, comment, parentComment);
+    }
+
+    /**
+     * 评论产生的事件：帖子评论数 + 回复通知。
+     */
+    private void publishCommentEvents(Long postId, Long userId, Comment comment, Comment parentComment) {
+        String commentId = comment.getId() == null ? null : comment.getId().toHexString();
+        AfterCommit.run(() -> {
+            // 帖子评论数 +1
+            mqUtil.sendPostAction(PostActionMessageDto.builder()
+                    .userId(userId)
+                    .postId(postId)
+                    .action(PostOperation.COMMENT)
+                    .build());
+            // 如果有父评论，则发送回复通知
+            if (parentComment != null && parentComment.getUserId() != null) {
+                mqUtil.sendNotification(NotificationMessageDto.builder()
+                        .toUserId(parentComment.getUserId())
+                        .actorId(userId)
+                        .type(NotificationType.REPLY)
+                        .bizType("POST")
+                        .bizId(postId)
+                        .payload("{\"postId\":" + postId + ",\"commentId\":\"" + commentId + "\"}")
+                        .build());
+            }
+        });
     }
 
     /**
