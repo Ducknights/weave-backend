@@ -1,6 +1,6 @@
 package com.weave.file.controller;
 
-import com.weave.file.model.dto.FileUrlBatchRequest;
+import com.weave.file.model.dto.BatchKeys;
 import com.weave.file.model.enums.UploadApiStatus;
 import com.weave.file.service.FileUrlService;
 import com.weave.model.model.ApiResult;
@@ -32,13 +32,7 @@ public class FileUrlController {
     private final FileUrlService fileUrlService;
 
     /**
-     * 单个 Key 换 URL。
-     * <p>
-     * 只有 {@code key} 一个参数：有效期是服务端固定的
-     * （{@link com.weave.file.service.FileUrlCacheService#URL_EXPIRY_SECONDS} 秒），
-     * 客户端传来的 {@code expiry} 会被忽略。
-     *
-     * @param key 对象 Key，例如 {@code res/12/202412/9f3c.jpg}
+     * 单个 Key 换 URL
      */
     @GetMapping("/url")
     public ResponseEntity<ApiResult<String>> getUrl(@RequestParam String key) {
@@ -46,11 +40,11 @@ public class FileUrlController {
     }
 
     /**
-     * 批量换 URL —— 列表页应该只调一次：把所有 Key 攒起来一起申请。
+     * 批量换 URL —— 列表页应该只调一次：把所有 Key 攒起来一起申请
      */
     @PostMapping("/urls")
-    public ResponseEntity<ApiResult<Map<String, String>>> getUrls(@RequestBody FileUrlBatchRequest request) {
-        List<String> keys = request == null ? null : request.keys();
+    public ResponseEntity<ApiResult<Map<String, String>>> getUrls(@RequestBody BatchKeys batchKeys) {
+        List<String> keys = batchKeys == null ? null : batchKeys.keys();
         return ResponseEntity.ok(UploadApiStatus.SUCCESS.response(fileUrlService.getUrls(keys)));
     }
 }

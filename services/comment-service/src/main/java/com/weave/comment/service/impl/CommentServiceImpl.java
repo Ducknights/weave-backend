@@ -16,6 +16,8 @@ import com.weave.model.model.dto.PostActionMessageDto;
 import com.weave.model.util.AfterCommit;
 import com.weave.rabbitmq.util.MQUtil;
 import com.weave.redis.annotation.RedisCacheEvict;
+import com.weave.redis.bloom.BloomResource;
+import com.weave.redis.bloom.BloomService;
 import com.weave.redis.constant.CacheKey;
 import com.weave.model.util.CacheKeyUtil;
 import com.weave.redis.util.RedisUtil;
@@ -64,6 +66,7 @@ public class CommentServiceImpl implements CommentService {
     private final RedisUtil redisUtil;
     private final RedissonClient redissonClient;
     private final TransactionTemplate transactionTemplate;
+    private final BloomService bloomService;
     private final MQUtil mqUtil;
 
     /**
@@ -97,6 +100,8 @@ public class CommentServiceImpl implements CommentService {
 
         // 保存评论
         commentRepository.save(comment);
+        // 事务提交后登记到布隆过滤器
+        bloomService.markCreated(BloomResource.COMMENT, comment.getId());
 
         Comment parentComment = null;
         if (parentId != null){
@@ -145,7 +150,7 @@ public class CommentServiceImpl implements CommentService {
     @Override
     public void deleteComment(String commentId, Long userId) {
         // 获取分布式锁，防止并发删除
-        String lockKey = CacheKeyUtil.buildCacheKey(CacheKey.COMMENT_LOCK, commentId);
+        String lockKey = CacheKeyUtil.buildLockKey(CacheKey.COMMENT_LOCK, commentId);
         RLock lock = redissonClient.getLock(lockKey);
         boolean locked = false;
         try {

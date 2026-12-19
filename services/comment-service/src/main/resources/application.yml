@@ -17,6 +17,17 @@ spring:
       uri: ${MONGODB_URI}
       database: ${MONGODB_DATABASE}
       auto-index-creation: true
+  # RabbitMQ：评论落库后发 post.action（评论数）与通知消息
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 server:
   port: 4400
@@ -26,7 +37,12 @@ logging:
   level:
     root: info
     org.example: debug
+    # 打开后可以看到每次新建评论/预热的增量登记日志：[Bloom] 增量登记: resource=COMMENT, id=...
+    com.weave.redis.bloom: debug
 
 weave:
+  # 布隆过滤器：启动后把存量评论 ID（ObjectId）灌进 bloom:comment
+  bloom:
+    enabled: true
   internal:
     secret: ${INTERNAL_SECRET}

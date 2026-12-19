@@ -73,6 +73,10 @@ minio:
   bucket: ${MINIO_BUCKET}
 
 weave:
+  # 布隆过滤器：服务启动后把存量帖子 ID 灌进 bloom:post，供网关挡掉不存在的 /api/post/{id}
+  # 预热完成（写入 bloom:post:ready）之前，网关一律放行，不会误杀
+  bloom:
+    enabled: true
   internal:
     secret: ${INTERNAL_SECRET}
   jwt:
@@ -95,3 +99,8 @@ weave:
       retention: 7d
       # 清理任务执行时间（默认每天 04:00）
       cleanup-cron: "0 0 4 * * ?"
+
+logging:
+  level:
+    # 打开后可以看到每次发布帖子/预热的增量登记日志：[Bloom] 增量登记: resource=POST, id=...
+    com.weave.redis.bloom: debug

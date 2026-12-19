@@ -8,6 +8,8 @@ import com.weave.post.model.enums.PostApiStatus;
 import com.weave.post.model.enums.PostStatus;
 import com.weave.post.service.PostStateMachineService;
 import com.weave.redis.annotation.RedisCacheEvict;
+import com.weave.redis.bloom.BloomResource;
+import com.weave.redis.bloom.BloomService;
 import com.weave.redis.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -41,6 +43,7 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
     private final RedisUtil redisUtil;
     private final MQUtil mqUtil;
     private final PostStateMachineService stateMachineService;
+    private final BloomService bloomService;
 
     /**
      * 由草稿审核通过直接创建已发布帖子（初始状态: PUBLIC）
@@ -64,6 +67,8 @@ public class PostCommandServiceImpl extends ServiceImpl<PostMapper, Post> implem
 
         postMapper.insert(post);
         Long postId = post.getPostId();
+        // 事务提交后登记到布隆过滤器，回滚不会留下"存在"的记录
+        bloomService.markCreated(BloomResource.POST, postId);
         if (message.getResources() != null) {
             for (String path : message.getResources()) {
                 PostResource postResource = PostResource.builder()

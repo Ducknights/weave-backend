@@ -26,24 +26,21 @@ public class FileUrlCacheService {
 
     /**
      * 读 URL 有效期（秒）。服务端固定 1 小时，客户端无法指定。
-     * <p>
-     * 若将来要按用途区分（例如上传后预览用短链），应传语义枚举由服务端映射成秒数，
-     * 仍然不要把"秒数"暴露成客户端可传的参数。
      */
-    public static final int URL_EXPIRY_SECONDS = 3600;
+    public static final int URL_EXPIRY_SECONDS = 3_600;
 
     /**
      * 缓存 TTL（秒）。必须小于 {@link #URL_EXPIRY_SECONDS}，
      * 否则会出现"缓存里取出来的 URL 已经过期"。
      */
-    private static final int CACHE_TTL_SECONDS = 300;
+    private static final int CACHE_TTL_SECONDS = 3_000;
 
     private final MinioUtil minioUtil;
 
     /**
      * 签名并缓存。缓存 key 只有对象 Key —— 有效期固定，不需要也不应该进 key。
      */
-    @RedisCacheable(value = CacheKey.FILE_URL, key = "#key", expire = CACHE_TTL_SECONDS, isRandom = false)
+    @RedisCacheable(value = CacheKey.FILE_URL, key = "#key", expire = CACHE_TTL_SECONDS)
     public String sign(String key) {
         return minioUtil.getPresignedUrl(key, URL_EXPIRY_SECONDS);
     }

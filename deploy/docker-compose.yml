@@ -1,0 +1,369 @@
+# ============================================================================
+# weave 全栈编排（单机）
+# ----------------------------------------------------------------------------
+#   docker compose up -d                    # 起全套
+#   docker compose up -d redis nacos        # 只起中间件
+#   docker compose up -d --build gateway    # 只重建网关
+#   docker compose logs -f auth-service     # 看日志
+#
+# 数据全部 bind 到 ./data/<service>，不落容器可写层，重建容器不丢数据。
+# 密码等敏感项全部走 .env（见 .env.example），不写在本文件里。
+#
+# ⚠️ SPRING_PROFILES_ACTIVE 必须是 prod：
+#   application.yml 默认 spring.profiles.active=dev，而 application-dev.yml
+#   （虽被 .gitignore 排除，仍会被 Dockerfile 的 COPY . . 打进 jar）把
+#   MySQL/Redis/Nacos/MinIO 全指向 127.0.0.1 且明文写着数据库口令。
+#   不覆盖 profile，容器里的服务会连 localhost:3306 直接启动失败。
+# ============================================================================
+
+name: weave
+
+# ----------------------------------------------------------------------------
+# 网络：显式命名，业务服务之间用容器名互访（redis:6379 / nacos:8848 ...）
+# ----------------------------------------------------------------------------
+networks:
+  weave-net:
+    name: weave-net
+    driver: bridge
+    ipam:
+      config:
+        # 固定网段，配合下面 nacos 的固定 IP 使用
+        - subnet: 172.28.0.0/16
+
+# 日志轮转：不限制的话 json-file 会把磁盘吃光
+# （本次排查发现旧容器累计占用 2.9GB，远超镜像本身）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Java 服务公共环境
+x-java-env: &java-env
+  TZ: ${TZ:-Asia/Shanghai}
+  SPRING_PROFILES_ACTIVE: prod
+  NACOS_SERVER_ADDR: nacos:8848
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USERNAME: ${RABBITMQ_USER}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  INTERNAL_SECRET: ${INTERNAL_SECRET}
+  JWT_SECRET: ${JWT_SECRET}
+
+x-java-deploy: &java-deploy
+  restart: unless-stopped
+  networks: [weave-net]
+  logging: *default-logging
+
+services:
+  # ==========================================================================
+  # 一、中间件层
+  # ==========================================================================
+
+  # Redis —— 必须是 redis-stack：业务依赖 RedisBloom 的 BF.* 命令
+  redis:
+    image: redis/redis-stack-server:latest
+    container_name: redis
+    restart: unless-stopped
+    networks: [weave-net]
+    ports:
+      # 只绑回环。公网不需要直连 Redis，排查用 ssh -L 6379:127.0.0.1:6379
+      - "127.0.0.1:6379:6379"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      # healthcheck 里要用到，必须单独传进来（REDIS_ARGS 里的值容器内取不到）
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # 不要加 --maxmemory-policy allkeys-lru：布隆过滤器被驱逐后
+      # 网关会误判"资源不存在"，破坏正确性。内存不够就加机器。
+      REDIS_ARGS: >-
+        --requirepass ${REDIS_PASSWORD}
+        --appendonly yes
+        --appendfsync everysec
+        --save 900 1
+        --save 300 100
+    volumes:
+      - ./data/redis:/data
+    # ⚠️ 首次从 RDB 迁移数据时注意：Redis 7 在 appendonly=yes 且 AOF 目录为空时
+    #    会新建空 AOF 基线，不会回退去加载 dump.rdb（数据看着"消失"其实还在文件里）。
+    #    正确做法：先以 --appendonly no 起一次把 RDB 载入，再 CONFIG SET appendonly yes。
+    #    已按此流程迁移完成，勿重复操作。
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a $$REDIS_PASSWORD ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+
+  # Nacos —— 注册中心 + 配置中心，单机模式（内嵌 derby）
+  nacos:
+    image: nacos/nacos-server:v2.5.1
+    container_name: nacos
+    restart: unless-stopped
+    networks:
+      weave-net:
+        # ⚠️ 必须固定 IP：Nacos 会把自身 IP 写进 raft 元数据
+        # （data/protocol/raft 里的 conf），容器重建后 IP 一变，
+        # 启动就会卡在 "can't do preVote as it is not in conf" 永不就绪。
+        ipv4_address: 172.28.0.10
+    ports:
+      # 控制台只绑回环，业务走 weave-net 内部访问 nacos:8848
+      # 看控制台：ssh -L 8848:127.0.0.1:8848 ubuntu@<host> → localhost:8848/nacos
+      - "127.0.0.1:8848:8848"
+      - "127.0.0.1:9848:9848"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MODE: standalone
+      PREFER_HOST_MODE: ip
+      # 1.9G 内存的机器必须压住 JVM：Nacos 默认 Xms2g/Xmx2g 会打满机器
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+      # 鉴权默认不开（端口已收敛到回环）。若以后要公网暴露控制台，
+      # 打开下面几项，并给业务服务补 spring.cloud.nacos.discovery.username/password：
+      # NACOS_AUTH_ENABLE: "true"
+      # NACOS_AUTH_TOKEN: <base64，原始串≥32字节>
+      # NACOS_AUTH_IDENTITY_KEY: weave
+      # NACOS_AUTH_IDENTITY_VALUE: <随机串>
+    volumes:
+      - ./data/nacos/data:/home/nacos/data
+      - ./data/nacos/logs:/home/nacos/logs
+    healthcheck:
+      # 注意：nacos 2.5.1 的 readiness 接口返回 200 + 空 body，
+      # 不能用 grep "UP" 判断，否则容器会永远 unhealthy（看起来像没启动）。
+      # curl -f 本身就会在 4xx/5xx 时返回非 0，只看退出码即可。
+      test: ["CMD-SHELL", "curl -sf -o /dev/null http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 120s
+    logging: *default-logging
+
+  # RabbitMQ —— 异步链路（验证码、发帖同步、行为消息）
+  rabbitmq:
+    image: rabbitmq:4.2.2-management-alpine
+    container_name: rabbitmq
+    restart: unless-stopped
+    hostname: rabbitmq
+    networks: [weave-net]
+    ports:
+      - "127.0.0.1:5672:5672"    # AMQP 只给宿主机调试，业务走内网
+      - "127.0.0.1:15672:15672"  # 管理台
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      # 显式 bind。旧环境用的是匿名 volume，
+      # 容器重建时会被当成孤儿卷丢掉（这台机器上就躺着一个这样的卷）
+      - ./data/rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      # 这台机器上 rabbitmq-diagnostics 单次就要 16s 左右，
+      # 默认 10s 超时会让容器永远处于 unhealthy
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+      start_period: 60s
+    logging: *default-logging
+
+  # MinIO —— 对象存储；file-service 签发预签名 URL，浏览器直传
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    restart: unless-stopped
+    networks: [weave-net]
+    command: server /data --console-address ":9001"
+    ports:
+      # 9000 必须公网可达：预签名 URL 的 host 就是它。所以密码必须强，
+      # 生产建议前面挂 TLS 反代 + 独立子域（见 docs/direct-upload-evaluation.md）
+      - "9000:9000"
+      - "127.0.0.1:9001:9001"    # 管理台只绑回环
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    logging: *default-logging
+
+  # 私有镜像仓库（可选）。之前 _catalog 为空，说明没用起来；不用就删掉这段。
+  registry:
+    image: registry:2
+    container_name: registry
+    restart: unless-stopped
+    networks: [weave-net]
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/registry:/var/lib/registry
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/v2/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+  # ==========================================================================
+  # 二、业务服务层
+  # ==========================================================================
+
+  # 网关：对外 80，托管前端静态文件 + 布隆守护
+  gateway:
+    <<: *java-deploy
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    image: weave-gateway:0.0.1
+    container_name: gateway
+    # 业务层默认不启动：服务器只跑中间件，业务在本机跑（见 README 的架构说明）。
+    # 真要整栈跑在服务器上时才显式开： docker compose --profile app up -d
+    profiles: ["app"]
+    ports:
+      - "80:80"
+    environment:
+      <<: *java-env
+      BLOOM_GUARD_MODE: ${BLOOM_GUARD_MODE:-shadow}
+      # 宿主机 STATIC_DIR 挂到 /static，与 application.yml 默认值一致
+      STATIC_LOCATIONS: file:/static/
+      JAVA_OPTS: >-
+        -Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxMetaspaceSize=192m
+        -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs
+    volumes:
+      - ${STATIC_DIR:-./static}:/static:ro
+      - ./data/logs/gateway:/app/logs
+    depends_on:
+      redis: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80' >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # 认证服务：MySQL weave-auth + Redis + RabbitMQ
+  auth-service:
+    <<: *java-deploy
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    image: weave-auth:0.0.1
+    container_name: auth-service
+    profiles: ["app"]
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:mysql://${DB_HOST}:${DB_PORT}/${AUTH_DB_NAME}?${DB_PARAMS}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JAVA_OPTS: >-
+        -Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxMetaspaceSize=192m
+    volumes:
+      - ./data/logs/auth-service:/app/logs
+    depends_on:
+      redis: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/4000' >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # 用户服务：MySQL weave-user + Redis + RabbitMQ + MinIO（头像直传）
+  user-service:
+    <<: *java-deploy
+    build:
+      context: ..
+      dockerfile: services/user-service/Dockerfile
+    image: weave-user:0.0.1
+    container_name: user-service
+    profiles: ["app"]
+    ports:
+      - "127.0.0.1:4100:4100"
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:mysql://${DB_HOST}:${DB_PORT}/${USER_DB_NAME}?${DB_PARAMS}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      JAVA_OPTS: >-
+        -Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxMetaspaceSize=192m
+    volumes:
+      - ./data/logs/user-service:/app/logs
+    depends_on:
+      redis: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/4100' >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # 文件服务：无数据库，只做对象 Key 策略与预签名。
+  # user-service / post-service 通过 Feign 调它的 /internal/** 接口，必须部署。
+  file-service:
+    <<: *java-deploy
+    build:
+      context: ..
+      dockerfile: services/file-service/Dockerfile
+    image: weave-file:0.0.1
+    container_name: file-service
+    profiles: ["app"]
+    ports:
+      - "127.0.0.1:4702:4702"
+    environment:
+      <<: *java-env
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      JAVA_OPTS: >-
+        -Xms128m -Xmx320m -XX:+UseG1GC -XX:MaxMetaspaceSize=192m
+    volumes:
+      - ./data/logs/file-service:/app/logs
+    depends_on:
+      redis: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/4702' >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # --------------------------------------------------------------------------
+  # 其余服务按需补（复制上面任意一段即可）：
+  #   post 4700 / comment 4400 / club 4500 / search 4600 / recommend 4800 /
+  #   chat 4300+4302 / rag 4900 / captcha（无 HTTP 端口）
+  #
+  # 三个约束：
+  #   1. container_name 与 spring.application.name 必须一致（Nacos 服务名）
+  #   2. comment-service 依赖 MongoDB、search-service 依赖 Elasticsearch，
+  #      这两个中间件本编排里没有，加之前先补中间件
+  #   3. 机器只有 1.9G 内存，现在这 4 个 Java 服务已接近上限，
+  #      每再加一个都要同步下调其它服务的 -Xmx
+  # --------------------------------------------------------------------------

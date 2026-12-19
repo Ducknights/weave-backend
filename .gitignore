@@ -29,3 +29,10 @@ Thumbs.db
 **/application-dev.yml
 **/application-prod.yml
 **/application-test.yml
+
+# 部署目录：只提交编排与模板，真实密码与数据绝不入库
+deploy/.env
+deploy/data/
+deploy/static/
+deploy/.run/
+deploy/frpc.log
